@@ -26,17 +26,14 @@
   <div class="header-actions">
     <button id="authToggleBtn" class="btn btn-success" type="button">Masuk dengan Google</button>
     <button id="refreshBtn" class="btn btn-dark-outline" type="button">Segarkan</button>
-    <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none" />
-    <button id="importBtn" class="btn btn-dark-outline auth-only" type="button" style="display:none;">Impor CSV</button>
     <button id="exportBtn" class="btn btn-dark-outline" type="button">Ekspor CSV</button>
-    <button id="addBtn" class="btn btn-primary auth-only" type="button" style="display:none;">+ Tambah Tabung</button>
   </div>
 </header>
 
 <main class="container">
   <div id="readonlyBanner" class="readonly-banner">
     <span>
-      <strong>Mode Lihat Saja:</strong> Siapa saja dapat mencari dan melihat lokasi tabung. Staf berwenang harus masuk dengan Akun Google terdaftar untuk mengedit data.
+      <strong>Mode Lihat Saja:</strong> Siapa saja dapat mencari dan melihat lokasi tabung. Staf berwenang harus masuk dengan Akun Google terdaftar untuk mencatat penjualan, pembelian, atau mengedit data.
     </span>
     <button id="bannerUnlockBtn" class="btn btn-primary btn-sm" type="button">Masuk untuk Mengedit</button>
   </div>
@@ -58,6 +55,17 @@
       <div class="label">Di Pengisian</div>
       <div class="value" id="statRefill">0</div>
     </div>
+  </div>
+
+  <!-- Bar Aksi Transaksi, Laporan & Tambah Tabung (Hanya Tampil Saat Login) -->
+  <div id="actionBar" class="action-bar auth-only" style="display:none;">
+    <div class="action-bar-group">
+      <button id="salesTxBtn" class="btn btn-tx-sales auth-only" type="button" style="display:none;">+ Penjualan</button>
+      <button id="purchaseTxBtn" class="btn btn-tx-purchase auth-only" type="button" style="display:none;">+ Pembelian / Refill</button>
+      <button id="txLogsBtn" class="btn btn-outline auth-only" type="button" style="display:none;">Log Transaksi</button>
+      <button id="btnOpenReportModal" class="btn btn-outline auth-only" type="button" style="display:none;">Cetak Laporan</button>
+    </div>
+    <button id="addBtn" class="btn btn-primary auth-only" type="button" style="display:none;">+ Tambah Tabung</button>
   </div>
 
   <div class="toolbar">
@@ -146,7 +154,7 @@
   <div class="modal modal-sm">
     <h2>Masuk Staf Berwenang</h2>
     <p class="help-text">
-      Masuk menggunakan Akun Google yang terdaftar pada daftar <code>ALLOWED_EDITORS</code> untuk membuka akses edit.
+      Masuk menggunakan Akun Google yang terdaftar pada daftar <code>ALLOWED_EDITORS</code> untuk membuka akses edit & transaksi.
     </p>
     <div id="authError" class="error-banner"></div>
     <div id="googleBtnContainer" class="google-signin-box"></div>
@@ -172,7 +180,7 @@
   </div>
 </div>
 
-<!-- Modal Tambah / Edit Tabung -->
+<!-- Modal Tambah / Edit Tabung Manual -->
 <div class="modal-backdrop" id="formModal">
   <div class="modal">
     <h2 id="modalTitle">Tambah Tabung Gas</h2>
@@ -248,6 +256,265 @@
         <button type="submit" class="btn btn-primary" id="saveCylinderBtn">Simpan Tabung</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Modal Transaksi Penjualan / Pengiriman (Keluar Isian + Masuk Kosongan) -->
+<div class="modal-backdrop" id="salesModal">
+  <div class="modal modal-lg">
+    <h2>Transaksi Penjualan / Pengiriman</h2>
+    <p class="help-text">
+      Otomatis memperbarui lokasi tabung di sheet utama & mencatat ke sheet <code>Log_Penjualan</code>. Anda dapat mencatat <strong>Tabung Isian Keluar</strong> sekaligus <strong>Tabung Kosongan Masuk (Tukar Tabung)</strong> dalam 1 Surat Jalan.
+    </p>
+    <div id="salesError" class="error-banner"></div>
+    <form id="salesForm">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="salesDate">Tanggal Transaksi *</label>
+          <input type="date" id="salesDate" required />
+        </div>
+        <div class="form-group">
+          <label for="salesDocNo">No. Surat Jalan / Invoice</label>
+          <input type="text" id="salesDocNo" placeholder="cth. SJ/EIN/2026/11/001" />
+        </div>
+        <div class="form-group full">
+          <label for="salesClient">Nama Relasi / Pelanggan *</label>
+          <input type="text" id="salesClient" list="clientDatalist" required placeholder="cth. PT OJI" />
+          <datalist id="clientDatalist"></datalist>
+        </div>
+      </div>
+
+      <!-- Bagian 1: Tabung Isian Keluar ke Relasi -->
+      <div class="tx-section tx-out-section">
+        <div class="tx-section-header">
+          <div>
+            <strong>1. Tabung Isian Keluar (→ Di Relasi)</strong>
+            <div class="tx-sub">Pilih tabung dari daftar atau ketik nomor baru</div>
+          </div>
+          <span class="tx-qty-pill">Qty Keluar: <strong id="salesOutQty">0</strong></span>
+        </div>
+        <div class="tx-input-row">
+          <input type="text" id="salesOutInput" list="salesOutDatalist" placeholder="Pilih atau ketik No. Tabung Keluar (cth. TBG-O2-001)" />
+          <datalist id="salesOutDatalist"></datalist>
+          <button type="button" class="btn btn-primary btn-sm" id="salesOutAddBtn">+ Tambah</button>
+        </div>
+        <div id="salesOutChips" class="tx-chip-list"></div>
+      </div>
+
+      <!-- Bagian 2: Tabung Kosongan Masuk dari Relasi (Tukar Tabung) -->
+      <div class="tx-section tx-in-section">
+        <div class="tx-section-header">
+          <div>
+            <strong>2. Tabung Kosongan Masuk / Tukar Tabung (→ Di Gudang)</strong>
+            <div class="tx-sub">Opsional — kosongkan jika pengiriman tanpa penarikan tabung kosong</div>
+          </div>
+          <span class="tx-qty-pill">Qty Masuk: <strong id="salesInQty">0</strong></span>
+        </div>
+        <div class="tx-input-row">
+          <input type="text" id="salesInInput" list="salesInDatalist" placeholder="Pilih atau ketik No. Tabung Kosongan Masuk" />
+          <datalist id="salesInDatalist"></datalist>
+          <button type="button" class="btn btn-outline btn-sm" id="salesInAddBtn">+ Tambah</button>
+        </div>
+        <div id="salesInChips" class="tx-chip-list"></div>
+      </div>
+
+      <div class="form-group full" style="margin-top:12px;">
+        <label for="salesNotes">Catatan Pengiriman</label>
+        <input type="text" id="salesNotes" placeholder="cth. Driver Pak Budi, Tukar tabung kosong" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="salesCancelBtn">Batal</button>
+        <button type="submit" class="btn btn-tx-sales" id="saveSalesBtn">Simpan & Update Tabung</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Transaksi Pembelian / Pengisian (Refill & Beli Tabung Baru) -->
+<div class="modal-backdrop" id="purchaseModal">
+  <div class="modal modal-lg">
+    <h2>Transaksi Pembelian / Pengisian</h2>
+    <p class="help-text">
+      Otomatis memperbarui status & lokasi tabung di sheet utama & mencatat ke sheet <code>Log_Pembelian</code>.
+    </p>
+    <div id="purchaseError" class="error-banner"></div>
+    <form id="purchaseForm">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="purchaseType">Jenis Transaksi *</label>
+          <select id="purchaseType" required>
+            <option value="Kirim Refill">Kirim Refill (Kosongan → Di Pengisian)</option>
+            <option value="Terima Refill">Terima Refill Selesai (→ Isian Di Gudang)</option>
+            <option value="Beli Tabung Baru">Beli Tabung Baru (Tambah ASET ke Gudang)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="purchaseDate">Tanggal Transaksi *</label>
+          <input type="date" id="purchaseDate" required />
+        </div>
+        <div class="form-group">
+          <label for="purchaseDocNo">No. PO / Surat Jalan</label>
+          <input type="text" id="purchaseDocNo" placeholder="cth. PO/EIN/2026/11/015" />
+        </div>
+        <div class="form-group">
+          <label for="purchaseSupplier">Nama Stasiun Pengisian / Supplier *</label>
+          <input type="text" id="purchaseSupplier" list="stationDatalist" required placeholder="cth. Pengisian Samator" />
+          <datalist id="stationDatalist"></datalist>
+        </div>
+      </div>
+
+      <div class="tx-section tx-purchase-section">
+        <div class="tx-section-header">
+          <div>
+            <strong id="purchaseListTitle">Daftar Tabung Transaksi</strong>
+            <div class="tx-sub" id="purchaseListSub">Pilih tabung dari daftar atau ketik nomor baru</div>
+          </div>
+          <span class="tx-qty-pill">Total Qty: <strong id="purchaseQty">0</strong></span>
+        </div>
+        <div class="tx-input-row">
+          <input type="text" id="purchaseItemInput" list="purchaseDatalist" placeholder="Pilih atau ketik No. Tabung (cth. TBG-N2-012)" />
+          <datalist id="purchaseDatalist"></datalist>
+          <button type="button" class="btn btn-primary btn-sm" id="purchaseItemAddBtn">+ Tambah</button>
+        </div>
+        <div id="purchaseChips" class="tx-chip-list"></div>
+      </div>
+
+      <div class="form-group full" style="margin-top:12px;">
+        <label for="purchaseNotes">Catatan Pembelian / Pengisian</label>
+        <input type="text" id="purchaseNotes" placeholder="cth. Pengisian UHP 99.999%, Uji Hidrostatik" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="purchaseCancelBtn">Batal</button>
+        <button type="submit" class="btn btn-tx-purchase" id="savePurchaseBtn">Simpan & Update Tabung</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Sub-Konfirmasi Tambah Tabung Baru yang Belum Terdaftar -->
+<div class="modal-backdrop" id="unregisteredModal" style="z-index: 70;">
+  <div class="modal modal-sm">
+    <h2>Tabung Belum Terdaftar</h2>
+    <p class="help-text">
+      Nomor tabung <strong id="unregCylLabel"></strong> belum ada di daftar utama. Lengkapi detail singkat di bawah ini untuk otomatis menambahkannya ke sistem sekaligus memasukkannya ke transaksi ini:
+    </p>
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="unregOwnership">Kepemilikan *</label>
+        <select id="unregOwnership">
+          <option value="ASET">ASET</option>
+          <option value="MILIK RELASI">MILIK RELASI</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="unregGasType">Jenis Gas *</label>
+        <select id="unregGasType">
+          <option value="Oxygen (O2)">Oxygen (O2)</option>
+          <option value="Nitrogen (N2)">Nitrogen (N2)</option>
+          <option value="Helium (He)">Helium (He)</option>
+          <option value="Hydrogen (H2)">Hydrogen (H2)</option>
+          <option value="Argon (Ar)">Argon (Ar)</option>
+          <option value="Acetylene (C2H2)">Acetylene (C2H2)</option>
+          <option value="Ethylene (C2H4)">Ethylene (C2H4)</option>
+          <option value="Ethane (C2H6)">Ethane (C2H6)</option>
+          <option value="Propane (C3H8)">Propane (C3H8)</option>
+          <option value="Carbon Monoxide (CO)">Carbon Monoxide (CO)</option>
+          <option value="Carbon Dioxide (CO2)">Carbon Dioxide (CO2)</option>
+          <option value="Sulfur Dioxide (SO2)">Sulfur Dioxide (SO2)</option>
+          <option value="Sulfur Hexafluoride (SF6)">Sulfur Hexafluoride (SF6)</option>
+          <option value="Armix">Armix</option>
+          <option value="Lainnya">Lainnya</option>
+        </select>
+      </div>
+      <div class="form-group full">
+        <label for="unregCapacity">Kapasitas / Ukuran Tabung</label>
+        <input type="text" id="unregCapacity" placeholder="cth. 6 m³ / 40L" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="unregCancelBtn">Batal</button>
+      <button type="button" class="btn btn-primary" id="unregConfirmBtn">Tambahkan Tabung Ini</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Lihat Log Transaksi Penjualan & Pembelian -->
+<div class="modal-backdrop" id="logsModal">
+  <div class="modal modal-xl">
+    <div class="logs-header-bar">
+      <h2 style="margin:0;">Log Transaksi Penjualan & Pembelian</h2>
+      <div class="logs-tabs">
+        <button type="button" class="btn btn-primary btn-sm" id="tabSalesLogBtn">Log Penjualan (<span id="salesLogCount">0</span>)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="tabPurchaseLogBtn">Log Pembelian (<span id="purchaseLogCount">0</span>)</button>
+      </div>
+    </div>
+    <div id="logsLoading" class="help-text" style="margin: 14px 0;">Memuat riwayat transaksi dari Google Sheet...</div>
+
+    <div id="salesLogPane" class="table-wrap" style="margin-top:12px;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID / Tanggal</th>
+            <th>No. SJ / Inv</th>
+            <th>Relasi</th>
+            <th>Tabung Keluar (Isian)</th>
+            <th>Tabung Masuk (Kosongan)</th>
+            <th>Catatan & Pencatat</th>
+          </tr>
+        </thead>
+        <tbody id="salesLogBody"></tbody>
+      </table>
+    </div>
+
+    <div id="purchaseLogPane" class="table-wrap" style="margin-top:12px; display:none;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID / Tanggal</th>
+            <th>Jenis & No. PO/SJ</th>
+            <th>Supplier / Stasiun</th>
+            <th>Daftar Tabung</th>
+            <th>Qty</th>
+            <th>Catatan & Pencatat</th>
+          </tr>
+        </thead>
+        <tbody id="purchaseLogBody"></tbody>
+      </table>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="logsCloseBtn">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Cetak Ringkasan Laporan -->
+<div class="modal-backdrop" id="reportPrintModal">
+  <div class="modal modal-sm">
+    <h2>Cetak Ringkasan Laporan</h2>
+    <div class="form-grid">
+      <div class="form-group full">
+        <label for="reportType">Jenis Laporan</label>
+        <select id="reportType">
+          <option value="transaksi">Ringkasan Penjualan &amp; Pembelian</option>
+          <option value="stok">Ringkasan Laporan Stok Tabung</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="reportStartDate">Dari Tanggal</label>
+        <input type="date" id="reportStartDate" />
+      </div>
+      <div class="form-group">
+        <label for="reportEndDate">Sampai Tanggal</label>
+        <input type="date" id="reportEndDate" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="btnCancelReport">Batal</button>
+      <button type="button" class="btn btn-primary" id="btnExecutePrint">Print Ringkasan</button>
+    </div>
   </div>
 </div>
 
