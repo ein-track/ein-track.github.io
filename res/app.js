@@ -11,7 +11,10 @@ let lpgData = {
   stock: { gudang_isian: 0, gudang_kosong: 0, dipinjam_relasi: 0, total_aset: 0 },
   loans: []
 };
+let pendingDeliveries = [];
+let completeInList = [];
 let salesTxMode = "serial"; // "serial" | "lpg"
+let salesStageMode = "pending"; // "pending" | "instant"
 let purchaseTxMode = "serial"; // "serial" | "lpg"
 let pendingAuthAction = null;
 let toastTimer = null;
@@ -106,7 +109,7 @@ function updateStatusBadges(syncOk = true) {
     syncPill.textContent = "Data Tersinkronisasi";
     syncPill.className = "pill sync-cloud";
   } else {
-    syncPill.textContent = "Gagal Sinkronisasi Data";
+    syncPill.textContent = "Gagal Sinkronisasi";
     syncPill.className = "pill sync-error";
   }
 
@@ -376,6 +379,7 @@ async function refreshData() {
           loans: Array.isArray(data.lpg.loans) ? data.lpg.loans : []
         };
       }
+      pendingDeliveries = Array.isArray(data.pending_deliveries) ? data.pending_deliveries : [];
       updateStatusBadges(true);
       renderView();
     } else if (data && data.error) {
@@ -414,6 +418,18 @@ function renderView() {
   document.getElementById("lpgStatLoan").textContent = lpgLoan;
   document.getElementById("lpgStatTotal").textContent = lpgFilled + lpgEmpty + lpgLoan;
   document.getElementById("lpgLoanClientCount").textContent = (lpgData.loans || []).length;
+
+  const pendingStrip = document.getElementById("pendingDeliveryStrip");
+  if (pendingStrip) {
+    if (pendingDeliveries.length > 0) {
+      pendingStrip.style.display = "flex";
+      document.getElementById("pendingCountBadge").textContent = pendingDeliveries.length;
+      document.getElementById("pendingSummaryText").innerHTML =
+        `Ada <strong>${pendingDeliveries.length}</strong> pengiriman berjalan menunggu konfirmasi serah terima &amp; tabung kosong di lokasi relasi.`;
+    } else {
+      pendingStrip.style.display = "none";
+    }
+  }
 
   const q = document.getElementById("searchInput").value.trim().toLowerCase();
   const ownFilter = document.getElementById("ownershipFilter").value;
@@ -643,6 +659,10 @@ function renderAllTxChipLists() {
   renderTxChips(salesOutList, "salesOutChips", "salesOutQty", "salesOut");
   renderTxChips(salesInList, "salesInChips", "salesInQty", "salesIn");
   renderTxChips(purchaseItemList, "purchaseChips", "purchaseQty", "purchase");
+  if (document.getElementById("completeInChips")) {
+    renderTxChips(completeInList, "completeInChips", "completeInQty", "completeIn");
+  }
+  if (typeof validateSalesSubmitState === "function") validateSalesSubmitState();
 }
 
 function openUnregisteredConfirmModal(cylNum, targetListKey) {
@@ -660,7 +680,9 @@ function addCylinderToTxList(rawInput, targetListKey) {
 
   const targetList = targetListKey === "salesOut"
     ? salesOutList
-    : (targetListKey === "salesIn" ? salesInList : purchaseItemList);
+    : (targetListKey === "salesIn"
+      ? salesInList
+      : (targetListKey === "completeIn" ? completeInList : purchaseItemList));
 
   if (targetList.some(i => i.cylinder_number.toLowerCase() === cylNum.toLowerCase())) {
     showToast(`Tabung ${cylNum} sudah ada dalam daftar.`);
@@ -705,7 +727,9 @@ document.getElementById("unregConfirmBtn").addEventListener("click", () => {
   const { cylinder_number, targetListKey } = pendingUnregContext;
   const targetList = targetListKey === "salesOut"
     ? salesOutList
-    : (targetListKey === "salesIn" ? salesInList : purchaseItemList);
+    : (targetListKey === "salesIn"
+      ? salesInList
+      : (targetListKey === "completeIn" ? completeInList : purchaseItemList));
 
   targetList.push({
     cylinder_number: cylinder_number,
@@ -728,6 +752,7 @@ document.addEventListener("click", (e) => {
   const idx = Number(e.target.getAttribute("data-remove-idx"));
   if (listKey === "salesOut") salesOutList.splice(idx, 1);
   else if (listKey === "salesIn") salesInList.splice(idx, 1);
+  else if (listKey === "completeIn") completeInList.splice(idx, 1);
   else if (listKey === "purchase") purchaseItemList.splice(idx, 1);
   renderAllTxChipLists();
 });
@@ -759,6 +784,49 @@ function updateSalesLpgLoanPreview() {
   }
 }
 
+function validateSalesSubmitState() {
+  const saveBtn = document.getElementById("saveSalesBtn");
+  if (!saveBtn) return;
+  const clientVal = (document.getElementById("salesClient")?.value || "").trim();
+  let isValid = Boolean(clientVal);
+
+  if (isValid && salesStageMode === "instant") {
+    const dest = document.getElementById("salesIncomingDest")?.value || "Di Gudang";
+    const stationVal = (document.getElementById("salesIncomingStation")?.value || "").trim();
+    const hasIncoming = salesTxMode === "lpg"
+      ? (parseInt(document.getElementById("salesLpgInQty")?.value, 10) || 0) > 0
+      : salesInList.length > 0;
+    if (hasIncoming && dest === "Di Pengisian" && !stationVal) {
+      isValid = false;
+    }
+  }
+  saveBtn.disabled = !isValid;
+}
+
+function syncSalesStageVisibility() {
+  const isPending = salesStageMode === "pending";
+  const serialInWrap = document.getElementById("salesSerialInWrapper");
+  const lpgInWrap = document.getElementById("salesLpgInWrapper");
+  const destRow = document.getElementById("salesIncomingDestRow");
+  const lpgPreview = document.getElementById("salesLpgLoanPreview");
+  const saveBtn = document.getElementById("saveSalesBtn");
+
+  if (serialInWrap) serialInWrap.style.display = isPending ? "none" : "block";
+  if (lpgInWrap) lpgInWrap.style.display = isPending ? "none" : "flex";
+  if (destRow) destRow.style.display = isPending ? "none" : "grid";
+
+  if (isPending) {
+    if (lpgPreview) {
+      lpgPreview.textContent = "Tahap 1 (Pending): Hanya stok Gudang Isian yang dikurangi saat berangkat. Tabung kosong & pinjaman dihitung saat selesai di relasi.";
+    }
+    if (saveBtn) saveBtn.textContent = "Buat Pengiriman Pending (Berangkat)";
+  } else {
+    updateSalesLpgLoanPreview();
+    if (saveBtn) saveBtn.textContent = "Simpan & Update Tabung";
+  }
+  validateSalesSubmitState();
+}
+
 function syncSalesIncomingDestVisibility() {
   const dest = document.getElementById("salesIncomingDest").value;
   const isDirectRefill = dest === "Di Pengisian";
@@ -777,11 +845,41 @@ function syncSalesIncomingDestVisibility() {
   }
 }
 
-document.getElementById("salesIncomingDest").addEventListener("change", syncSalesIncomingDestVisibility);
-document.getElementById("salesModeSerialBtn").addEventListener("click", () => setSalesTxMode("serial"));
-document.getElementById("salesModeLpgBtn").addEventListener("click", () => setSalesTxMode("lpg"));
+document.getElementById("salesStagePendingRadio").addEventListener("change", (e) => {
+  if (e.target.checked) {
+    salesStageMode = "pending";
+    syncSalesStageVisibility();
+  }
+});
+document.getElementById("salesStageInstantRadio").addEventListener("change", (e) => {
+  if (e.target.checked) {
+    salesStageMode = "instant";
+    syncSalesStageVisibility();
+  }
+});
+
+document.getElementById("salesClient").addEventListener("input", validateSalesSubmitState);
+document.getElementById("salesClient").addEventListener("change", validateSalesSubmitState);
+document.getElementById("salesIncomingStation").addEventListener("input", validateSalesSubmitState);
+document.getElementById("salesIncomingStation").addEventListener("change", validateSalesSubmitState);
+
+document.getElementById("salesIncomingDest").addEventListener("change", () => {
+  syncSalesIncomingDestVisibility();
+  validateSalesSubmitState();
+});
+document.getElementById("salesModeSerialBtn").addEventListener("click", () => {
+  setSalesTxMode("serial");
+  syncSalesStageVisibility();
+});
+document.getElementById("salesModeLpgBtn").addEventListener("click", () => {
+  setSalesTxMode("lpg");
+  syncSalesStageVisibility();
+});
 document.getElementById("salesLpgOutQty").addEventListener("input", updateSalesLpgLoanPreview);
-document.getElementById("salesLpgInQty").addEventListener("input", updateSalesLpgLoanPreview);
+document.getElementById("salesLpgInQty").addEventListener("input", () => {
+  updateSalesLpgLoanPreview();
+  validateSalesSubmitState();
+});
 
 // Buka Modal Penjualan
 document.getElementById("salesTxBtn").addEventListener("click", () => {
@@ -794,8 +892,11 @@ document.getElementById("salesTxBtn").addEventListener("click", () => {
     document.getElementById("salesLpgInQty").value = "0";
     document.getElementById("salesIncomingDest").value = "Di Gudang";
     document.getElementById("salesError").style.display = "none";
+    salesStageMode = "pending";
+    document.getElementById("salesStagePendingRadio").checked = true;
     syncSalesIncomingDestVisibility();
     setSalesTxMode("serial");
+    syncSalesStageVisibility();
     populateTransactionDatalists();
     renderAllTxChipLists();
     document.getElementById("salesModal").classList.add("open");
@@ -840,6 +941,66 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
   if (!clientName) {
     errEl.textContent = "Nama relasi wajib diisi.";
     errEl.style.display = "block";
+    return;
+  }
+
+  if (salesStageMode === "pending") {
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyimpan Pengiriman Pending...";
+    try {
+      const payloadTx = {
+        mode: salesTxMode,
+        tanggal: document.getElementById("salesDate").value,
+        no_sj_inv: document.getElementById("salesDocNo").value.trim(),
+        nama_relasi: clientName,
+        catatan: document.getElementById("salesNotes").value.trim()
+      };
+
+      if (salesTxMode === "lpg") {
+        const qtyOut = Math.max(0, parseInt(document.getElementById("salesLpgOutQty").value, 10) || 0);
+        if (qtyOut <= 0) {
+          errEl.textContent = "Qty Isian Keluar LPG 50 kg harus lebih dari 0.";
+          errEl.style.display = "block";
+          saveBtn.disabled = false;
+          syncSalesStageVisibility();
+          return;
+        }
+        payloadTx.qty_keluar = qtyOut;
+      } else {
+        if (!salesOutList.length) {
+          errEl.textContent = "Pilih minimal 1 nomor tabung isian keluar sebelum berangkat.";
+          errEl.style.display = "block";
+          saveBtn.disabled = false;
+          syncSalesStageVisibility();
+          return;
+        }
+        payloadTx.outgoing = salesOutList;
+      }
+
+      const res = await postToSheet({
+        action: "create_pending_delivery",
+        transaction: payloadTx
+      });
+
+      if (res.unauthorized) {
+        signOutSession();
+        return;
+      }
+      if (res.error) {
+        errEl.textContent = res.error;
+        errEl.style.display = "block";
+        return;
+      }
+
+      document.getElementById("salesModal").classList.remove("open");
+      await refreshData();
+      showToast(`Pengiriman pending dibuat (${res.qty_keluar} tabung keluar). Selesaikan setelah tiba di lokasi relasi.`);
+    } catch (err) {
+      errEl.textContent = "Gagal membuat pengiriman pending: " + err.message;
+      errEl.style.display = "block";
+    } finally {
+      syncSalesStageVisibility();
+    }
     return;
   }
 
@@ -894,8 +1055,8 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
       errEl.textContent = "Gagal mencatat penjualan LPG: " + err.message;
       errEl.style.display = "block";
     } finally {
-      saveBtn.disabled = false;
       saveBtn.textContent = "Simpan & Update Tabung";
+      validatePurchaseSubmitState();
     }
     return;
   }
@@ -946,8 +1107,7 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
     errEl.textContent = "Gagal mencatat penjualan: " + err.message;
     errEl.style.display = "block";
   } finally {
-    saveBtn.disabled = false;
-    saveBtn.textContent = "Simpan & Update Tabung";
+    syncSalesStageVisibility();
   }
 });
 
@@ -1001,7 +1161,27 @@ function syncPurchaseTypeHint() {
     lpgHintEl.textContent = "Menambah total aset tabung LPG 50 kg baru (Isian) ke Gudang";
   }
   populateTransactionDatalists();
+  validatePurchaseSubmitState();
 }
+
+function validatePurchaseSubmitState() {
+  const saveBtn = document.getElementById("savePurchaseBtn");
+  if (!saveBtn) return;
+  const pType = document.getElementById("purchaseType")?.value || "";
+  const supplierVal = (document.getElementById("purchaseSupplier")?.value || "").trim();
+  const directClientVal = (document.getElementById("purchaseDirectClient")?.value || "").trim();
+
+  let isValid = Boolean(supplierVal);
+  if (isValid && pType === "Terima Refill Langsung Relasi" && !directClientVal) {
+    isValid = false;
+  }
+  saveBtn.disabled = !isValid;
+}
+
+document.getElementById("purchaseSupplier").addEventListener("input", validatePurchaseSubmitState);
+document.getElementById("purchaseSupplier").addEventListener("change", validatePurchaseSubmitState);
+document.getElementById("purchaseDirectClient").addEventListener("input", validatePurchaseSubmitState);
+document.getElementById("purchaseDirectClient").addEventListener("change", validatePurchaseSubmitState);
 
 document.getElementById("purchaseModeSerialBtn").addEventListener("click", () => setPurchaseTxMode("serial"));
 document.getElementById("purchaseModeLpgBtn").addEventListener("click", () => setPurchaseTxMode("lpg"));
@@ -1144,8 +1324,8 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
     errEl.textContent = "Gagal mencatat transaksi: " + err.message;
     errEl.style.display = "block";
   } finally {
-    saveBtn.disabled = false;
     saveBtn.textContent = "Simpan & Update Tabung";
+    validatePurchaseSubmitState();
   }
 });
 
@@ -1795,6 +1975,219 @@ refreshData();
     } finally {
       saveBtn.disabled = false;
       saveBtn.textContent = "Simpan Stok LPG";
+    }
+  });
+})();
+
+/* Pengiriman Pending 2 Tahap (Daftar Berjalan & Konfirmasi Selesai di Lokasi Relasi) */
+(function initPendingDeliveryModals() {
+  const openListBtn = document.getElementById("openPendingListBtn");
+  const listModal = document.getElementById("pendingListModal");
+  const listCloseBtn = document.getElementById("pendingListCloseBtn");
+  const listContainer = document.getElementById("pendingListContainer");
+
+  const compModal = document.getElementById("completePendingModal");
+  const compForm = document.getElementById("completePendingForm");
+  const compCancelBtn = document.getElementById("completePendingCancelBtn");
+  const compDestSelect = document.getElementById("completeIncomingDest");
+  const compLpgInInput = document.getElementById("completeLpgInQty");
+
+  function syncCompleteDestVisibility() {
+    const isDirect = compDestSelect.value === "Di Pengisian";
+    const dGroup = document.getElementById("completeDestGroup");
+    const sGroup = document.getElementById("completeStationGroup");
+    if (isDirect) {
+      sGroup.style.display = "flex";
+      dGroup.classList.remove("full");
+    } else {
+      sGroup.style.display = "none";
+      dGroup.classList.add("full");
+    }
+  }
+
+  function updateCompleteLpgPreview() {
+    const outQty = Number(document.getElementById("completePendingQtyOut").value) || 0;
+    const inQty = Math.max(0, parseInt(compLpgInInput.value, 10) || 0);
+    const diff = outQty - inQty;
+    const prevEl = document.getElementById("completeLpgLoanPreview");
+    if (diff > 0) {
+      prevEl.textContent = `Relasi PINJAM tabung LPG 50 kg sebanyak +${diff} tabung (kirim ${outQty}, tarik kosong ${inQty}).`;
+    } else if (diff < 0) {
+      prevEl.textContent = `Relasi MENGEMBALIKAN pinjaman LPG 50 kg sebanyak ${Math.abs(diff)} tabung (kirim ${outQty}, tarik kosong ${inQty}).`;
+    } else {
+      prevEl.textContent = "Tukar tabung 1:1 (tidak ada perubahan saldo pinjaman relasi).";
+    }
+  }
+
+  function renderPendingCards() {
+    if (!pendingDeliveries.length) {
+      listContainer.innerHTML = `<div class="history-empty">Tidak ada pengiriman berjalan (pending) saat ini.</div>`;
+      return;
+    }
+    listContainer.innerHTML = pendingDeliveries.map(p => {
+      const isLpg = p.mode === "lpg";
+      const itemsText = isLpg
+        ? `<strong>LPG 50 kg:</strong> ${esc(p.qty_keluar)} tabung isian keluar`
+        : `<strong>${esc(p.qty_keluar)} Tabung:</strong> ${(p.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")}`;
+      return `
+        <div class="pending-card">
+          <div class="pending-card-info">
+            <div class="pending-card-title">${esc(p.nama_relasi)} ${p.no_sj_inv ? `• <span style="color:var(--primary);">${esc(p.no_sj_inv)}</span>` : ""}</div>
+            <div class="pending-card-meta">Tgl Berangkat: ${esc(p.tanggal)} • Dibuat oleh ${esc(p.dibuat_oleh || "-")} (${esc(p.waktu_buat || "")})</div>
+            <div class="pending-card-items">${itemsText}</div>
+            ${p.catatan ? `<div class="note-subtext" style="margin-top:4px;">Catatan: ${esc(p.catatan)}</div>` : ""}
+          </div>
+          <div class="pending-card-actions">
+            <button type="button" class="btn btn-tx-sales btn-sm" data-complete-pending="${esc(p.pending_id)}">Selesaikan</button>
+            <button type="button" class="btn btn-outline btn-sm" data-cancel-pending="${esc(p.pending_id)}">Batalkan</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function openCompleteModal(pendingId) {
+    const task = pendingDeliveries.find(p => p.pending_id === pendingId);
+    if (!task) return;
+    const isLpg = task.mode === "lpg";
+
+    document.getElementById("completePendingId").value = task.pending_id;
+    document.getElementById("completePendingMode").value = task.mode;
+    document.getElementById("completePendingQtyOut").value = task.qty_keluar;
+    document.getElementById("completePendingDate").value = getTodayIso();
+    document.getElementById("completePendingDocNo").value = task.no_sj_inv || "";
+    document.getElementById("completePendingNotes").value = "";
+    document.getElementById("completePendingError").style.display = "none";
+    compDestSelect.value = "Di Gudang";
+    document.getElementById("completeIncomingStation").value = "";
+    syncCompleteDestVisibility();
+
+    const detailOut = isLpg
+      ? `LPG 50 kg sebanyak <strong>${task.qty_keluar} tabung</strong>`
+      : `${task.qty_keluar} tabung (${(task.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")})`;
+
+    document.getElementById("completePendingInfo").innerHTML =
+      `<strong>Relasi:</strong> ${esc(task.nama_relasi)} &bull; <strong>ID:</strong> ${esc(task.pending_id)}<br/>` +
+      `<strong>Barang Keluar (Tahap 1):</strong> ${detailOut}`;
+
+    completeInList = [];
+    renderAllTxChipLists();
+    populateTransactionDatalists();
+
+    if (isLpg) {
+      document.getElementById("completeSerialInPane").style.display = "none";
+      document.getElementById("completeLpgInPane").style.display = "block";
+      document.getElementById("completeLpgOutBadge").textContent = task.qty_keluar;
+      compLpgInInput.value = String(task.qty_keluar);
+      updateCompleteLpgPreview();
+    } else {
+      document.getElementById("completeSerialInPane").style.display = "block";
+      document.getElementById("completeLpgInPane").style.display = "none";
+    }
+
+    compModal.classList.add("open");
+  }
+
+  openListBtn?.addEventListener("click", () => {
+    renderPendingCards();
+    listModal.classList.add("open");
+  });
+
+  listCloseBtn?.addEventListener("click", () => listModal.classList.remove("open"));
+  compCancelBtn?.addEventListener("click", () => compModal.classList.remove("open"));
+  compDestSelect?.addEventListener("change", syncCompleteDestVisibility);
+  compLpgInInput?.addEventListener("input", updateCompleteLpgPreview);
+
+  document.getElementById("completeInAddBtn")?.addEventListener("click", () => {
+    const input = document.getElementById("completeInInput");
+    if (addCylinderToTxList(input.value, "completeIn")) input.value = "";
+  });
+
+  document.getElementById("completeInInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (addCylinderToTxList(e.target.value, "completeIn")) e.target.value = "";
+    }
+  });
+
+  listContainer?.addEventListener("click", async (e) => {
+    const compId = e.target.getAttribute("data-complete-pending");
+    if (compId) {
+      requireAuth(() => openCompleteModal(compId));
+      return;
+    }
+    const cancelId = e.target.getAttribute("data-cancel-pending");
+    if (cancelId) {
+      requireAuth(async () => {
+        if (!confirm("Batalkan pengiriman pending ini dan kembalikan stok tabung ke gudang?")) return;
+        e.target.disabled = true;
+        e.target.textContent = "Membatalkan...";
+        try {
+          const res = await postToSheet({ action: "cancel_pending_delivery", pending_id: cancelId });
+          if (res.unauthorized) { signOutSession(); return; }
+          if (res.error) { alert(res.error); return; }
+          await refreshData();
+          renderPendingCards();
+          showToast("Pengiriman pending dibatalkan dan stok dikembalikan ke gudang.");
+        } catch (err) {
+          alert("Gagal membatalkan: " + err.message);
+        }
+      });
+    }
+  });
+
+  compForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById("completePendingError");
+    const saveBtn = document.getElementById("saveCompletePendingBtn");
+    errEl.style.display = "none";
+
+    const pendingId = document.getElementById("completePendingId").value;
+    const mode = document.getElementById("completePendingMode").value;
+    const dest = compDestSelect.value;
+    const station = document.getElementById("completeIncomingStation").value.trim();
+    const qtyInLpg = Math.max(0, parseInt(compLpgInInput.value, 10) || 0);
+
+    const hasIncoming = mode === "lpg" ? qtyInLpg > 0 : completeInList.length > 0;
+    if (hasIncoming && dest === "Di Pengisian" && !station) {
+      errEl.textContent = "Nama stasiun refill / agen tujuan wajib diisi.";
+      errEl.style.display = "block";
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyelesaikan...";
+    try {
+      const res = await postToSheet({
+        action: "complete_pending_delivery",
+        pending_id: pendingId,
+        tanggal: document.getElementById("completePendingDate").value,
+        no_sj_inv: document.getElementById("completePendingDocNo").value.trim(),
+        incoming_dest: dest,
+        incoming_station: station,
+        qty_masuk: qtyInLpg,
+        incoming: completeInList,
+        catatan: document.getElementById("completePendingNotes").value.trim()
+      });
+
+      if (res.unauthorized) { signOutSession(); return; }
+      if (res.error) {
+        errEl.textContent = res.error;
+        errEl.style.display = "block";
+        return;
+      }
+
+      compModal.classList.remove("open");
+      await refreshData();
+      renderPendingCards();
+      if (!pendingDeliveries.length) listModal.classList.remove("open");
+      showToast(`Pengiriman selesai (${res.qty_keluar} keluar, ${res.qty_masuk} masuk) & tercatat di Log Penjualan.`);
+    } catch (err) {
+      errEl.textContent = "Gagal menyelesaikan pengiriman: " + err.message;
+      errEl.style.display = "block";
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Selesaikan & Masuk Log Penjualan";
     }
   });
 })();

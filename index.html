@@ -77,6 +77,15 @@
     </div>
   </div>
 
+  <!-- Banner Pengiriman Berjalan (Pending Task 2 Tahap) -->
+  <div class="pending-strip" id="pendingDeliveryStrip" style="display:none;">
+    <div class="pending-strip-left">
+      <span class="pending-tag">DALAM PERJALANAN</span>
+      <span id="pendingSummaryText">Ada <strong>0</strong> pengiriman menunggu konfirmasi serah terima di lokasi relasi.</span>
+    </div>
+    <button type="button" id="openPendingListBtn" class="btn btn-primary btn-sm">Lihat &amp; Selesaikan (<span id="pendingCountBadge">0</span>)</button>
+  </div>
+
   <!-- Bar Aksi Transaksi, Laporan & Tambah Tabung (Hanya Tampil Saat Login) -->
   <div id="actionBar" class="action-bar auth-only" style="display:none;">
     <div class="action-bar-group">
@@ -291,6 +300,22 @@
       <button type="button" class="btn btn-primary btn-sm" id="salesModeSerialBtn">Tabung Bernomor Seri</button>
       <button type="button" class="btn btn-outline btn-sm" id="salesModeLpgBtn">LPG 50 kg (Kuantitas / Pinjam)</button>
     </div>
+    <div class="stage-switch-box">
+      <label class="stage-option">
+        <input type="radio" name="salesStageMode" value="pending" id="salesStagePendingRadio" checked />
+        <div>
+          <strong>Tahap 1: Buat Pengiriman Pending (Saat Berangkat)</strong>
+          <div class="tx-sub">Catat barang keluar dulu; tabung kosongan dari relasi diinput setelah sampai lokasi</div>
+        </div>
+      </label>
+      <label class="stage-option">
+        <input type="radio" name="salesStageMode" value="instant" id="salesStageInstantRadio" />
+        <div>
+          <strong>Langsung Selesai (1 Tahap)</strong>
+          <div class="tx-sub">Gunakan jika jumlah tabung kosong masuk sudah pasti saat ini</div>
+        </div>
+      </label>
+    </div>
     <form id="salesForm">
       <div class="form-grid">
         <div class="form-group">
@@ -326,7 +351,7 @@
           <div id="salesOutChips" class="tx-chip-list"></div>
         </div>
 
-        <div class="tx-section tx-in-section">
+        <div class="tx-section tx-in-section" id="salesSerialInWrapper">
           <div class="tx-section-header">
             <div>
               <strong id="salesInSectionTitle">2. Tabung Kosongan dari Relasi (&rarr; Di Gudang)</strong>
@@ -358,7 +383,7 @@
               <label for="salesLpgOutQty">Qty Isian Keluar (Kirim ke Relasi)</label>
               <input type="number" id="salesLpgOutQty" min="0" value="0" />
             </div>
-            <div class="form-group">
+            <div class="form-group" id="salesLpgInWrapper">
               <label for="salesLpgInQty">Qty Kosongan Masuk (Tukar / Kembali)</label>
               <input type="number" id="salesLpgInQty" min="0" value="0" />
             </div>
@@ -368,7 +393,7 @@
       </div>
 
       <!-- Tujuan Tabung Kosongan yang Ditarik dari Relasi -->
-      <div class="form-grid" style="margin-top:12px;">
+      <div class="form-grid" id="salesIncomingDestRow" style="margin-top:12px;">
         <div class="form-group" id="salesIncomingDestGroup">
           <label for="salesIncomingDest">Tujuan Tabung Kosongan dari Relasi</label>
           <select id="salesIncomingDest">
@@ -384,7 +409,7 @@
 
       <div class="form-group full" style="margin-top:12px;">
         <label for="salesNotes">Catatan Pengiriman</label>
-        <input type="text" id="salesNotes" placeholder="contoh: Tabung klaim, Jual berikut tabung" />
+        <input type="text" id="salesNotes" placeholder="cth. Tabung Klaim, Jual beserta tabung" />
       </div>
 
       <div class="modal-footer">
@@ -653,6 +678,102 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" id="lpgAdjustCancelBtn">Batal</button>
         <button type="submit" class="btn btn-primary" id="saveLpgAdjustBtn">Simpan Stok LPG</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Daftar Pengiriman Pending (Tahap 1 -> Menunggu Tahap 2) -->
+<div class="modal-backdrop" id="pendingListModal">
+  <div class="modal modal-lg">
+    <h2>Pengiriman Berjalan (Menunggu Serah Terima)</h2>
+    <p class="help-text">
+      Daftar pengiriman yang sudah berangkat dari gudang. Klik <strong>Selesaikan</strong> setelah armada tiba di lokasi relasi untuk menginput tabung kosongan yang diterima.
+    </p>
+    <div id="pendingListContainer" class="pending-cards-list"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="pendingListCloseBtn">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Tahap 2: Selesaikan Pengiriman di Lokasi Relasi -->
+<div class="modal-backdrop" id="completePendingModal" style="z-index: 60;">
+  <div class="modal modal-lg">
+    <h2>Tahap 2: Konfirmasi Serah Terima di Relasi</h2>
+    <div id="completePendingInfo" class="pending-info-banner"></div>
+    <div id="completePendingError" class="error-banner"></div>
+    <form id="completePendingForm">
+      <input type="hidden" id="completePendingId" />
+      <input type="hidden" id="completePendingMode" />
+      <input type="hidden" id="completePendingQtyOut" />
+
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div class="form-group">
+          <label for="completePendingDate">Tanggal Serah Terima *</label>
+          <input type="date" id="completePendingDate" required />
+        </div>
+        <div class="form-group">
+          <label for="completePendingDocNo">No. Surat Jalan / Invoice</label>
+          <input type="text" id="completePendingDocNo" />
+        </div>
+      </div>
+
+      <!-- Input Kosongan Mode Serial -->
+      <div id="completeSerialInPane" class="tx-section tx-in-section">
+        <div class="tx-section-header">
+          <div>
+            <strong>Tabung Kosongan Diterima dari Relasi</strong>
+            <div class="tx-sub">Pilih atau ketik nomor tabung kosongan yang ditarik (kosongkan jika tidak ada)</div>
+          </div>
+          <span class="tx-qty-pill">Qty Masuk: <strong id="completeInQty">0</strong></span>
+        </div>
+        <div class="tx-input-row">
+          <input type="text" id="completeInInput" list="salesInDatalist" placeholder="Pilih atau ketik No. Tabung Kosongan" />
+          <button type="button" class="btn btn-outline btn-sm" id="completeInAddBtn">+ Tambah</button>
+        </div>
+        <div id="completeInChips" class="tx-chip-list"></div>
+      </div>
+
+      <!-- Input Kosongan Mode LPG 50 kg -->
+      <div id="completeLpgInPane" class="tx-section tx-lpg-section" style="display:none;">
+        <div class="tx-section-header">
+          <div>
+            <strong>Tabung Kosongan LPG 50 kg Diterima</strong>
+            <div class="tx-sub">Masukkan jumlah fisik tabung kosong LPG 50 kg yang ditarik dari relasi</div>
+          </div>
+          <span class="tx-qty-pill">Keluar: <strong id="completeLpgOutBadge">0</strong></span>
+        </div>
+        <div class="form-group" style="margin-top:8px;">
+          <label for="completeLpgInQty">Qty Kosongan Masuk (Tabung)</label>
+          <input type="number" id="completeLpgInQty" min="0" value="0" />
+        </div>
+        <div id="completeLpgLoanPreview" class="lpg-loan-preview">Tukar tabung 1:1.</div>
+      </div>
+
+      <!-- Tujuan Tabung Kosongan -->
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="form-group full" id="completeDestGroup">
+          <label for="completeIncomingDest">Tujuan Tabung Kosongan dari Relasi</label>
+          <select id="completeIncomingDest">
+            <option value="Di Gudang">Kembali ke Gudang (Di Gudang)</option>
+            <option value="Di Pengisian">Langsung ke Stasiun Refill (Di Pengisian)</option>
+          </select>
+        </div>
+        <div class="form-group" id="completeStationGroup" style="display:none;">
+          <label for="completeIncomingStation">Nama Stasiun Refill / Agen Tujuan *</label>
+          <input type="text" id="completeIncomingStation" list="stationDatalist" placeholder="cth. Pengisian Samator" />
+        </div>
+      </div>
+
+      <div class="form-group full" style="margin-top:12px;">
+        <label for="completePendingNotes">Catatan Tambahan Serah Terima</label>
+        <input type="text" id="completePendingNotes" placeholder="cth. Diterima gudang relasi, sisa 2 tabung dipinjam" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="completePendingCancelBtn">Batal</button>
+        <button type="submit" class="btn btn-tx-sales" id="saveCompletePendingBtn">Selesaikan &amp; Masuk Log Penjualan</button>
       </div>
     </form>
   </div>

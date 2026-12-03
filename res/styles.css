@@ -638,3 +638,121 @@ tr:hover td { background: #f8fafc; }
     flex: 1;
   }
 }
+
+
+/* Pending Deliveries Strip & Stage Switch */
+.pending-strip {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pending-strip-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.86rem;
+  color: #1e3a8a;
+}
+.pending-tag {
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+}
+.stage-switch-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.stage-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+  font-size: 0.83rem;
+}
+.stage-option:has(input:checked) {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+.stage-option input[type="radio"] {
+  margin-top: 3px;
+}
+.pending-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.pending-card {
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #2563eb;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pending-card-info {
+  flex: 1;
+  min-width: 220px;
+}
+.pending-card-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+.pending-card-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.pending-card-items {
+  font-size: 0.82rem;
+  color: #1e293b;
+  margin-top: 6px;
+}
+.pending-card-actions {
+  display: flex;
+  gap: 8px;
+}
+.pending-info-banner {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+@media (max-width: 768px) {
+  .stage-switch-box {
+    grid-template-columns: 1fr;
+  }
+  .pending-card-actions {
+    width: 100%;
+  }
+  .pending-card-actions .btn {
+    flex: 1;
+  }
+}
