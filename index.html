@@ -68,11 +68,14 @@
         <span class="lpg-dot">&bull;</span>
         <span>Dipinjam Relasi: <strong id="lpgStatLoan">0</strong></span>
         <span class="lpg-dot">&bull;</span>
-        <span>Total Aset: <strong id="lpgStatTotal">0</strong></span>
+        <span>Pinjam Agen / Titipan: <strong id="lpgStatConsign">0</strong></span>
+        <span class="lpg-dot">&bull;</span>
+        <span>Aset Bersih: <strong id="lpgStatTotal">0</strong></span>
       </div>
     </div>
     <div class="lpg-strip-actions">
       <button type="button" id="lpgLoansBtn" class="btn btn-outline btn-sm">Pinjaman Relasi (<span id="lpgLoanClientCount">0</span>)</button>
+      <button type="button" id="lpgConsignBtn" class="btn btn-outline btn-sm">Pinjam Agen / Titipan (<span id="lpgConsignCount">0</span>)</button>
       <button type="button" id="lpgAdjustBtn" class="btn btn-outline btn-sm auth-only" style="display:none;">Atur Stok Awal</button>
     </div>
   </div>
@@ -368,24 +371,49 @@
         </div>
       </div>
 
-      <!-- Mode B: LPG 50 kg (Kuantitas & Pinjam Tabung) -->
+      <!-- Mode B: LPG 50 kg (Kuantitas, Pinjam & Titipan Relasi) -->
       <div id="salesLpgPane" style="display:none;">
         <div class="tx-section tx-lpg-section">
           <div class="tx-section-header">
             <div>
               <strong>Transaksi Kuantitas LPG 50 kg</strong>
-              <div class="tx-sub">Selisih (Keluar &minus; Masuk) otomatis tercatat sebagai pinjaman / pengembalian tabung relasi</div>
+              <div class="tx-sub" id="salesLpgSubDesc">Selisih (Keluar &minus; Masuk) otomatis tercatat sebagai pinjaman / pengembalian tabung relasi</div>
             </div>
             <span class="tx-qty-pill">Stok Isian: <strong id="salesLpgAvailPill">0</strong></span>
           </div>
-          <div class="form-grid" style="margin-top:8px;">
-            <div class="form-group">
-              <label for="salesLpgOutQty">Qty Isian Keluar (Kirim ke Relasi)</label>
-              <input type="number" id="salesLpgOutQty" min="0" value="0" />
+          <div class="form-group" style="margin-top:8px;margin-bottom:8px;">
+            <label for="salesLpgActionType">Jenis Mutasi LPG 50 kg</label>
+            <select id="salesLpgActionType">
+              <option value="regular">Penjualan / Tukar Tabung Reguler</option>
+              <option value="terima_titipan">Terima Titipan Tabung dari Relasi (+)</option>
+              <option value="kembali_titipan">Kembalikan Titipan Tabung ke Relasi (-)</option>
+            </select>
+          </div>
+          <div id="salesLpgRegularFields">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="salesLpgOutQty">Qty Isian Keluar (Kirim ke Relasi)</label>
+                <input type="number" id="salesLpgOutQty" min="0" value="0" />
+              </div>
+              <div class="form-group" id="salesLpgInWrapper">
+                <label for="salesLpgInQty">Qty Kosongan Masuk (Tukar / Kembali)</label>
+                <input type="number" id="salesLpgInQty" min="0" value="0" />
+              </div>
             </div>
-            <div class="form-group" id="salesLpgInWrapper">
-              <label for="salesLpgInQty">Qty Kosongan Masuk (Tukar / Kembali)</label>
-              <input type="number" id="salesLpgInQty" min="0" value="0" />
+          </div>
+          <div id="salesLpgTitipanFields" style="display:none;">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="salesLpgTitipanQty">Jumlah (Qty) Tabung Titipan *</label>
+                <input type="number" id="salesLpgTitipanQty" min="1" value="1" />
+              </div>
+              <div class="form-group">
+                <label for="salesLpgTitipanCond">Kondisi Fisik Tabung *</label>
+                <select id="salesLpgTitipanCond">
+                  <option value="Kosongan">Kosongan (Gudang Kosong)</option>
+                  <option value="Isian">Isian (Gudang Isian)</option>
+                </select>
+              </div>
             </div>
           </div>
           <div id="salesLpgLoanPreview" class="lpg-loan-preview">Tukar tabung 1:1 (tidak ada perubahan pinjaman).</div>
@@ -409,7 +437,7 @@
 
       <div class="form-group full" style="margin-top:12px;">
         <label for="salesNotes">Catatan Pengiriman</label>
-        <input type="text" id="salesNotes" placeholder="cth. Tabung Klaim, Jual beserta tabung" />
+        <input type="text" id="salesNotes" placeholder="cth. Jual berikut tabung, Tabung klaim" />
       </div>
 
       <div class="modal-footer">
@@ -441,6 +469,8 @@
             <option value="Terima Refill">Terima Refill Selesai (→ Isian Di Gudang)</option>
             <option value="Terima Refill Langsung Relasi">Terima Refill → Langsung Kirim ke Relasi</option>
             <option value="Beli Tabung Baru">Beli Tabung Baru (Tambah ASET ke Gudang)</option>
+            <option value="Pinjam Tabung dari Agen">Pinjam Tabung dari Agen/Supplier (+ LPG 50 kg)</option>
+            <option value="Kembalikan Pinjaman ke Agen">Kembalikan Pinjaman ke Agen/Supplier (- LPG 50 kg)</option>
           </select>
         </div>
         <div class="form-group">
@@ -488,9 +518,18 @@
           </div>
           <span class="tx-qty-pill">Kosong Gudang: <strong id="purchaseLpgEmptyPill">0</strong></span>
         </div>
-        <div class="form-group" style="margin-top:8px;">
-          <label for="purchaseLpgQty">Jumlah (Qty) Tabung LPG 50 kg *</label>
-          <input type="number" id="purchaseLpgQty" min="1" value="1" />
+        <div class="form-grid" style="margin-top:8px;">
+          <div class="form-group">
+            <label for="purchaseLpgQty">Jumlah (Qty) Tabung LPG 50 kg *</label>
+            <input type="number" id="purchaseLpgQty" min="1" value="1" />
+          </div>
+          <div class="form-group" id="purchaseLpgCondGroup" style="display:none;">
+            <label for="purchaseLpgCond">Kondisi Fisik Tabung *</label>
+            <select id="purchaseLpgCond">
+              <option value="Isian">Isian (Gudang Isian)</option>
+              <option value="Kosongan">Kosongan (Gudang Kosong)</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -670,9 +709,13 @@
           <label for="adjLpgEmpty">Gudang (Kosong)</label>
           <input type="number" id="adjLpgEmpty" min="0" required />
         </div>
-        <div class="form-group full">
+        <div class="form-group">
           <label for="adjLpgLoan">Dipinjam Relasi</label>
           <input type="number" id="adjLpgLoan" min="0" required />
+        </div>
+        <div class="form-group">
+          <label for="adjLpgConsign">Pinjam Agen / Titipan Luar</label>
+          <input type="number" id="adjLpgConsign" min="0" required />
         </div>
       </div>
       <div class="modal-footer">
@@ -776,6 +819,83 @@
         <button type="submit" class="btn btn-tx-sales" id="saveCompletePendingBtn">Selesaikan &amp; Masuk Log Penjualan</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Modal Pinjam Tabung dari Agen & Titipan Tabung Relasi (LPG 50 kg) -->
+<div class="modal-backdrop" id="lpgConsignModal">
+  <div class="modal modal-lg">
+    <h2>Pinjam dari Agen &amp; Titipan Relasi (LPG 50 kg)</h2>
+    <p class="help-text">
+      Mencatat tabung LPG 50 kg milik pihak luar (yang kita pinjam dari agen/supplier atau titipan milik relasi di gudang kita). Jumlah ini <strong>tidak dihitung sebagai Aset Bersih</strong> perusahaan.
+    </p>
+
+    <div class="table-wrap" style="margin-bottom:14px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Nama Pihak (Agen / Relasi)</th>
+            <th>Kategori</th>
+            <th style="text-align:right;">Jumlah</th>
+            <th>Catatan &amp; Update</th>
+          </tr>
+        </thead>
+        <tbody id="lpgConsignBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Form Catat Mutasi Pinjam Agen / Titipan Relasi (Hanya saat login) -->
+    <div id="lpgConsignFormWrap" class="tx-section tx-lpg-section auth-only" style="display:none;">
+      <strong style="display:block;margin-bottom:8px;">Catat Mutasi Pinjam Agen / Titipan Relasi</strong>
+      <div id="lpgConsignError" class="error-banner"></div>
+      <form id="lpgConsignForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="consignSubType">Jenis Mutasi *</label>
+            <select id="consignSubType" required>
+              <option value="pinjam_agen">Pinjam Tabung dari Agen/Supplier (+)</option>
+              <option value="kembali_agen">Kembalikan Pinjaman ke Agen/Supplier (-)</option>
+              <option value="terima_titipan">Terima Titipan Tabung dari Relasi (+)</option>
+              <option value="kembali_titipan">Kembalikan Titipan ke Relasi (-)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="consignPartyName">Nama Agen / Relasi *</label>
+            <input type="text" id="consignPartyName" list="clientDatalist" required placeholder="cth. Agen LPG Cikarang / PT OJI" />
+          </div>
+          <div class="form-group">
+            <label for="consignQty">Jumlah (Qty) Tabung *</label>
+            <input type="number" id="consignQty" min="1" value="1" required />
+          </div>
+          <div class="form-group">
+            <label for="consignCond">Kondisi Fisik Tabung *</label>
+            <select id="consignCond" required>
+              <option value="Kosongan">Kosongan (Gudang Kosong)</option>
+              <option value="Isian">Isian (Gudang Isian)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="consignDate">Tanggal *</label>
+            <input type="date" id="consignDate" required />
+          </div>
+          <div class="form-group">
+            <label for="consignDocNo">No. SJ / Bukti</label>
+            <input type="text" id="consignDocNo" placeholder="cth. BA/LPG/2026/12/01" />
+          </div>
+          <div class="form-group full">
+            <label for="consignNotes">Catatan</label>
+            <input type="text" id="consignNotes" placeholder="cth. Pinjam tabung backup untuk pengiriman proyek" />
+          </div>
+        </div>
+        <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+          <button type="submit" class="btn btn-primary" id="saveConsignBtn">Simpan Mutasi</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="lpgConsignCloseBtn">Tutup</button>
+    </div>
   </div>
 </div>
 

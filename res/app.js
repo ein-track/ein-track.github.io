@@ -8,8 +8,9 @@ const AUTH_SESSION_KEY = "gas_tracker_google_session_v6";
 
 let allCylinders = [];
 let lpgData = {
-  stock: { gudang_isian: 0, gudang_kosong: 0, dipinjam_relasi: 0, total_aset: 0 },
-  loans: []
+  stock: { gudang_isian: 0, gudang_kosong: 0, dipinjam_relasi: 0, titipan_pinjam_luar: 0, total_aset: 0 },
+  loans: [],
+  consignments: []
 };
 let pendingDeliveries = [];
 let completeInList = [];
@@ -376,7 +377,8 @@ async function refreshData() {
       if (data.lpg) {
         lpgData = {
           stock: data.lpg.stock || lpgData.stock,
-          loans: Array.isArray(data.lpg.loans) ? data.lpg.loans : []
+          loans: Array.isArray(data.lpg.loans) ? data.lpg.loans : [],
+          consignments: Array.isArray(data.lpg.consignments) ? data.lpg.consignments : []
         };
       }
       pendingDeliveries = Array.isArray(data.pending_deliveries) ? data.pending_deliveries : [];
@@ -413,11 +415,20 @@ function renderView() {
   const lpgFilled = Number(stLpg.gudang_isian) || 0;
   const lpgEmpty = Number(stLpg.gudang_kosong) || 0;
   const lpgLoan = Number(stLpg.dipinjam_relasi) || 0;
+  const lpgConsign = Number(stLpg.titipan_pinjam_luar) || 0;
+  const lpgNetAset = Math.max(0, (lpgFilled + lpgEmpty + lpgLoan) - lpgConsign);
+
   document.getElementById("lpgStatFilled").textContent = lpgFilled;
   document.getElementById("lpgStatEmpty").textContent = lpgEmpty;
   document.getElementById("lpgStatLoan").textContent = lpgLoan;
-  document.getElementById("lpgStatTotal").textContent = lpgFilled + lpgEmpty + lpgLoan;
+  if (document.getElementById("lpgStatConsign")) {
+    document.getElementById("lpgStatConsign").textContent = lpgConsign;
+  }
+  document.getElementById("lpgStatTotal").textContent = lpgNetAset;
   document.getElementById("lpgLoanClientCount").textContent = (lpgData.loans || []).length;
+  if (document.getElementById("lpgConsignCount")) {
+    document.getElementById("lpgConsignCount").textContent = (lpgData.consignments || []).length;
+  }
 
   const pendingStrip = document.getElementById("pendingDeliveryStrip");
   if (pendingStrip) {
@@ -803,7 +814,51 @@ function validateSalesSubmitState() {
   saveBtn.disabled = !isValid;
 }
 
+function syncSalesLpgActionMode() {
+  const actType = document.getElementById("salesLpgActionType")?.value || "regular";
+  const isTitipan = salesTxMode === "lpg" && (actType === "terima_titipan" || actType === "kembali_titipan");
+  const regFields = document.getElementById("salesLpgRegularFields");
+  const titipFields = document.getElementById("salesLpgTitipanFields");
+  const subDesc = document.getElementById("salesLpgSubDesc");
+  const stageBox = document.querySelector("#salesModal .stage-switch-box");
+  const destRow = document.getElementById("salesIncomingDestRow");
+  const lpgPreview = document.getElementById("salesLpgLoanPreview");
+  const saveBtn = document.getElementById("saveSalesBtn");
+
+  if (regFields) regFields.style.display = isTitipan ? "none" : "block";
+  if (titipFields) titipFields.style.display = isTitipan ? "block" : "none";
+  if (stageBox) stageBox.style.display = isTitipan ? "none" : "grid";
+
+  if (isTitipan) {
+    if (destRow) destRow.style.display = "none";
+    if (subDesc) {
+      subDesc.textContent = actType === "terima_titipan"
+        ? "Menambah stok gudang & saldo titipan relasi (tidak menambah Aset Bersih perusahaan)"
+        : "Mengurangi stok gudang & mengurangi saldo titipan relasi tersebut";
+    }
+    if (lpgPreview) {
+      lpgPreview.textContent = actType === "terima_titipan"
+        ? "Mutasi Titipan (+): Tabung titipan relasi masuk ke gudang dan dicatat pada daftar Pinjam Agen / Titipan."
+        : "Mutasi Titipan (-): Tabung titipan relasi dikembalikan/diambil dan mengurangi saldo titipan relasi.";
+    }
+    if (saveBtn) saveBtn.textContent = "Simpan Mutasi Titipan Relasi";
+  } else {
+    if (subDesc) {
+      subDesc.textContent = "Selisih (Keluar − Masuk) otomatis tercatat sebagai pinjaman / pengembalian tabung relasi";
+    }
+  }
+}
+
 function syncSalesStageVisibility() {
+  const actType = document.getElementById("salesLpgActionType")?.value || "regular";
+  const isTitipan = salesTxMode === "lpg" && (actType === "terima_titipan" || actType === "kembali_titipan");
+  syncSalesLpgActionMode();
+
+  if (isTitipan) {
+    validateSalesSubmitState();
+    return;
+  }
+
   const isPending = salesStageMode === "pending";
   const serialInWrap = document.getElementById("salesSerialInWrapper");
   const lpgInWrap = document.getElementById("salesLpgInWrapper");
@@ -875,6 +930,7 @@ document.getElementById("salesModeLpgBtn").addEventListener("click", () => {
   setSalesTxMode("lpg");
   syncSalesStageVisibility();
 });
+document.getElementById("salesLpgActionType").addEventListener("change", syncSalesStageVisibility);
 document.getElementById("salesLpgOutQty").addEventListener("input", updateSalesLpgLoanPreview);
 document.getElementById("salesLpgInQty").addEventListener("input", () => {
   updateSalesLpgLoanPreview();
@@ -888,6 +944,12 @@ document.getElementById("salesTxBtn").addEventListener("click", () => {
     salesInList = [];
     document.getElementById("salesForm").reset();
     document.getElementById("salesDate").value = getTodayIso();
+    if (document.getElementById("salesLpgActionType")) {
+      document.getElementById("salesLpgActionType").value = "regular";
+    }
+    if (document.getElementById("salesLpgTitipanQty")) {
+      document.getElementById("salesLpgTitipanQty").value = "1";
+    }
     document.getElementById("salesLpgOutQty").value = "0";
     document.getElementById("salesLpgInQty").value = "0";
     document.getElementById("salesIncomingDest").value = "Di Gudang";
@@ -941,6 +1003,51 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
   if (!clientName) {
     errEl.textContent = "Nama relasi wajib diisi.";
     errEl.style.display = "block";
+    return;
+  }
+
+  const lpgActType = document.getElementById("salesLpgActionType")?.value || "regular";
+  if (salesTxMode === "lpg" && (lpgActType === "terima_titipan" || lpgActType === "kembali_titipan")) {
+    const qtyTitip = Math.max(0, parseInt(document.getElementById("salesLpgTitipanQty").value, 10) || 0);
+    if (qtyTitip <= 0) {
+      errEl.textContent = "Jumlah (Qty) tabung titipan minimal 1.";
+      errEl.style.display = "block";
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyimpan Titipan Relasi...";
+    try {
+      const res = await postToSheet({
+        action: "record_lpg_consignment",
+        transaction: {
+          sub_type: lpgActType,
+          nama_pihak: clientName,
+          qty: qtyTitip,
+          kondisi: document.getElementById("salesLpgTitipanCond").value,
+          tanggal: document.getElementById("salesDate").value,
+          no_doc: document.getElementById("salesDocNo").value.trim(),
+          catatan: document.getElementById("salesNotes").value.trim()
+        }
+      });
+      if (res.unauthorized) {
+        signOutSession();
+        return;
+      }
+      if (res.error) {
+        errEl.textContent = res.error;
+        errEl.style.display = "block";
+        return;
+      }
+      document.getElementById("salesModal").classList.remove("open");
+      await refreshData();
+      showToast(`Mutasi titipan relasi (${qtyTitip} tabung) berhasil dicatat.`);
+    } catch (err) {
+      errEl.textContent = "Gagal mencatat titipan relasi: " + err.message;
+      errEl.style.display = "block";
+    } finally {
+      syncSalesStageVisibility();
+    }
     return;
   }
 
@@ -1111,15 +1218,19 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
   }
 });
 
-function setPurchaseTxMode(mode) {
+function setPurchaseTxMode(mode, preserveSelectedType = false) {
   purchaseTxMode = mode;
   const isLpg = mode === "lpg";
   const typeSelect = document.getElementById("purchaseType");
+  const prevVal = typeSelect.value;
+
   if (isLpg) {
     typeSelect.innerHTML = `
       <option value="Tukar Refill LPG">Tukar Refill LPG (Kosong Gudang &rarr; Isian Gudang)</option>
       <option value="Terima Refill Langsung Relasi">Tukar Refill &rarr; Langsung Kirim ke Relasi</option>
       <option value="Beli Tabung Baru">Beli Tabung Baru LPG 50 kg (Tambah Aset ke Gudang)</option>
+      <option value="Pinjam Tabung dari Agen">Pinjam Tabung dari Agen/Supplier (+ LPG 50 kg)</option>
+      <option value="Kembalikan Pinjaman ke Agen">Kembalikan Pinjaman ke Agen/Supplier (- LPG 50 kg)</option>
     `;
   } else {
     typeSelect.innerHTML = `
@@ -1127,8 +1238,15 @@ function setPurchaseTxMode(mode) {
       <option value="Terima Refill">Terima Refill Selesai (&rarr; Isian Di Gudang)</option>
       <option value="Terima Refill Langsung Relasi">Terima Refill &rarr; Langsung Kirim ke Relasi</option>
       <option value="Beli Tabung Baru">Beli Tabung Baru (Tambah ASET ke Gudang)</option>
+      <option value="Pinjam Tabung dari Agen">Pinjam Tabung dari Agen/Supplier (+ LPG 50 kg)</option>
+      <option value="Kembalikan Pinjaman ke Agen">Kembalikan Pinjaman ke Agen/Supplier (- LPG 50 kg)</option>
     `;
   }
+
+  if (preserveSelectedType && prevVal) {
+    typeSelect.value = prevVal;
+  }
+
   document.getElementById("purchaseSerialPane").style.display = isLpg ? "none" : "block";
   document.getElementById("purchaseLpgPane").style.display = isLpg ? "block" : "none";
   document.getElementById("purchaseModeSerialBtn").className = isLpg ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm";
@@ -1142,12 +1260,24 @@ function syncPurchaseTypeHint() {
   const subEl = document.getElementById("purchaseListSub");
   const lpgHintEl = document.getElementById("purchaseLpgHint");
   const directGroup = document.getElementById("purchaseDirectClientGroup");
+  const condGroup = document.getElementById("purchaseLpgCondGroup");
   document.getElementById("purchaseLpgEmptyPill").textContent = Number(lpgData.stock.gudang_kosong) || 0;
 
   const isDirect = pType === "Terima Refill Langsung Relasi";
+  const isAgenLoan = pType === "Pinjam Tabung dari Agen" || pType === "Kembalikan Pinjaman ke Agen";
   if (directGroup) directGroup.style.display = isDirect ? "flex" : "none";
+  if (condGroup) condGroup.style.display = isAgenLoan ? "flex" : "none";
 
-  if (pType === "Tukar Refill LPG") {
+  if (isAgenLoan && purchaseTxMode !== "lpg") {
+    setPurchaseTxMode("lpg", true);
+    return;
+  }
+
+  if (pType === "Pinjam Tabung dari Agen") {
+    lpgHintEl.textContent = "Pinjam dari agen/supplier: Menambah stok gudang & saldo pinjaman agen (tidak menambah Aset Bersih)";
+  } else if (pType === "Kembalikan Pinjaman ke Agen") {
+    lpgHintEl.textContent = "Kembalikan ke agen/supplier: Mengurangi stok gudang & mengurangi saldo pinjaman agen";
+  } else if (pType === "Tukar Refill LPG") {
     lpgHintEl.textContent = "Tukar tabung: Stok Gudang Kosong berkurang & Gudang Isian bertambah";
   } else if (pType === "Kirim Refill") {
     subEl.textContent = "Tabung terpilih akan berubah menjadi Kosongan • Di Pengisian";
@@ -1245,21 +1375,35 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
       return;
     }
 
+    const isAgenLoan = pTypeVal === "Pinjam Tabung dari Agen" || pTypeVal === "Kembalikan Pinjaman ke Agen";
     saveBtn.disabled = true;
     saveBtn.textContent = "Menyimpan Transaksi LPG...";
     try {
-      const res = await postToSheet({
-        action: "record_lpg_purchase",
-        transaction: {
-          jenis_transaksi: pTypeVal,
-          tanggal: document.getElementById("purchaseDate").value,
-          no_po_sj: document.getElementById("purchaseDocNo").value.trim(),
-          supplier_stasiun: supplier,
-          direct_client: directClient,
-          qty: qty,
-          catatan: document.getElementById("purchaseNotes").value.trim()
-        }
-      });
+      const res = isAgenLoan
+        ? await postToSheet({
+            action: "record_lpg_consignment",
+            transaction: {
+              sub_type: pTypeVal === "Pinjam Tabung dari Agen" ? "pinjam_agen" : "kembali_agen",
+              nama_pihak: supplier,
+              qty: qty,
+              kondisi: document.getElementById("purchaseLpgCond")?.value || "Isian",
+              tanggal: document.getElementById("purchaseDate").value,
+              no_doc: document.getElementById("purchaseDocNo").value.trim(),
+              catatan: document.getElementById("purchaseNotes").value.trim()
+            }
+          })
+        : await postToSheet({
+            action: "record_lpg_purchase",
+            transaction: {
+              jenis_transaksi: pTypeVal,
+              tanggal: document.getElementById("purchaseDate").value,
+              no_po_sj: document.getElementById("purchaseDocNo").value.trim(),
+              supplier_stasiun: supplier,
+              direct_client: directClient,
+              qty: qty,
+              catatan: document.getElementById("purchaseNotes").value.trim()
+            }
+          });
 
       if (res.unauthorized) {
         signOutSession();
@@ -1278,8 +1422,8 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
       errEl.textContent = "Gagal mencatat transaksi LPG: " + err.message;
       errEl.style.display = "block";
     } finally {
-      saveBtn.disabled = false;
       saveBtn.textContent = "Simpan & Update Tabung";
+      validatePurchaseSubmitState();
     }
     return;
   }
@@ -1836,7 +1980,8 @@ refreshData();
                 <th class="right">Gudang (Isian)</th>
                 <th class="right">Gudang (Kosong)</th>
                 <th class="right">Dipinjam Relasi</th>
-                <th class="right">Total Aset LPG</th>
+                <th class="right">Pinjam Agen / Titipan</th>
+                <th class="right">Total Aset Bersih</th>
               </tr>
             </thead>
             <tbody>
@@ -1845,7 +1990,8 @@ refreshData();
                 <td class="right">${Number(lpgData.stock.gudang_isian) || 0}</td>
                 <td class="right">${Number(lpgData.stock.gudang_kosong) || 0}</td>
                 <td class="right">${Number(lpgData.stock.dipinjam_relasi) || 0}</td>
-                <td class="right"><strong>${(Number(lpgData.stock.gudang_isian) || 0) + (Number(lpgData.stock.gudang_kosong) || 0) + (Number(lpgData.stock.dipinjam_relasi) || 0)}</strong></td>
+                <td class="right">${Number(lpgData.stock.titipan_pinjam_luar) || 0}</td>
+                <td class="right"><strong>${Math.max(0, ((Number(lpgData.stock.gudang_isian) || 0) + (Number(lpgData.stock.gudang_kosong) || 0) + (Number(lpgData.stock.dipinjam_relasi) || 0)) - (Number(lpgData.stock.titipan_pinjam_luar) || 0))}</strong></td>
               </tr>
             </tbody>
           </table>
@@ -1873,8 +2019,9 @@ refreshData();
             .center { text-align: center; }
             .right { text-align: right; }
             .signs { margin-top: 42px; display: flex; justify-content: space-between; }
-            .sign-box { width: 200px; text-align: center; }
-            .sign-gap { height: 64px; }
+            .sign-box { width: 220px; text-align: center; }
+            .sign-gap { height: 68px; }
+            .sign-line { border-bottom: 1px solid #0f172a; width: 100%; height: 1px; margin: 0 auto; }
             @media print { @page { size: A4 portrait; margin: 15mm; } body { margin: 0; } }
           </style>
         </head>
@@ -1887,8 +2034,8 @@ refreshData();
           <div class="period">Periode: <strong>${fmtDate(startStr)}</strong> s/d <strong>${fmtDate(endStr)}</strong></div>
           ${bodyHtml}
           <div class="signs">
-            <div class="sign-box"><div>Dibuat Oleh,</div><div class="sign-gap"></div><div>(___________________)</div></div>
-            <div class="sign-box"><div>Mengetahui,</div><div class="sign-gap"></div><div>(___________________)</div></div>
+            <div class="sign-box"><div>Dibuat Oleh,</div><div class="sign-gap"></div><div class="sign-line"></div></div>
+            <div class="sign-box"><div>Mengetahui,</div><div class="sign-gap"></div><div class="sign-line"></div></div>
           </div>
           <script>window.onload = function() { window.print(); };<\/script>
         </body>
@@ -1939,6 +2086,9 @@ refreshData();
       document.getElementById("adjLpgFilled").value = Number(st.gudang_isian) || 0;
       document.getElementById("adjLpgEmpty").value = Number(st.gudang_kosong) || 0;
       document.getElementById("adjLpgLoan").value = Number(st.dipinjam_relasi) || 0;
+      if (document.getElementById("adjLpgConsign")) {
+        document.getElementById("adjLpgConsign").value = Number(st.titipan_pinjam_luar) || 0;
+      }
       adjustModal.classList.add("open");
     });
   });
@@ -1956,7 +2106,8 @@ refreshData();
         stock: {
           gudang_isian: Number(document.getElementById("adjLpgFilled").value) || 0,
           gudang_kosong: Number(document.getElementById("adjLpgEmpty").value) || 0,
-          dipinjam_relasi: Number(document.getElementById("adjLpgLoan").value) || 0
+          dipinjam_relasi: Number(document.getElementById("adjLpgLoan").value) || 0,
+          titipan_pinjam_luar: Number(document.getElementById("adjLpgConsign")?.value) || 0
         }
       });
       if (res.unauthorized) {
@@ -2189,5 +2340,105 @@ refreshData();
       saveBtn.disabled = false;
       saveBtn.textContent = "Selesaikan & Masuk Log Penjualan";
     }
+  });
+})();
+
+/* Modal Pinjam Agen & Titipan Relasi LPG 50 kg */
+(function initLpgConsignmentModal() {
+  const openBtn = document.getElementById("lpgConsignBtn");
+  const modal = document.getElementById("lpgConsignModal");
+  const closeBtn = document.getElementById("lpgConsignCloseBtn");
+  const form = document.getElementById("lpgConsignForm");
+  const partyInput = document.getElementById("consignPartyName");
+  const saveBtn = document.getElementById("saveConsignBtn");
+
+  function validateConsignBtn() {
+    if (!saveBtn) return;
+    saveBtn.disabled = !(partyInput?.value || "").trim();
+  }
+
+  function renderConsignTable() {
+    const list = lpgData.consignments || [];
+    const tbody = document.getElementById("lpgConsignBody");
+    if (!tbody) return;
+    tbody.innerHTML = list.length
+      ? list.map(c => `
+          <tr>
+            <td><strong>${esc(c.nama_pihak)}</strong></td>
+            <td><span class="badge ${c.jenis === "Pinjam dari Agen" ? "loc-Di-Pengisian" : "own-relasi"}">${esc(c.jenis)}</span></td>
+            <td style="text-align:right;"><strong>${esc(c.qty)} Tabung</strong></td>
+            <td class="audit-cell">${esc(c.catatan || "-")}<div class="audit-time">${esc(c.updated_at || "")}</div></td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Belum ada tabung pinjaman dari agen maupun titipan relasi.</td></tr>`;
+  }
+
+  openBtn?.addEventListener("click", () => {
+    renderConsignTable();
+    const wrap = document.getElementById("lpgConsignFormWrap");
+    if (wrap) wrap.style.display = currentUser ? "block" : "none";
+    if (form) {
+      form.reset();
+      document.getElementById("consignDate").value = getTodayIso();
+      document.getElementById("consignQty").value = "1";
+    }
+    document.getElementById("lpgConsignError").style.display = "none";
+    validateConsignBtn();
+    modal.classList.add("open");
+  });
+
+  closeBtn?.addEventListener("click", () => modal.classList.remove("open"));
+  partyInput?.addEventListener("input", validateConsignBtn);
+  partyInput?.addEventListener("change", validateConsignBtn);
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    requireAuth(async () => {
+      const errEl = document.getElementById("lpgConsignError");
+      errEl.style.display = "none";
+
+      const party = partyInput.value.trim();
+      const qty = Math.max(0, parseInt(document.getElementById("consignQty").value, 10) || 0);
+      if (!party || qty <= 0) {
+        errEl.textContent = "Nama agen/relasi dan jumlah tabung wajib diisi.";
+        errEl.style.display = "block";
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Menyimpan...";
+      try {
+        const res = await postToSheet({
+          action: "record_lpg_consignment",
+          transaction: {
+            sub_type: document.getElementById("consignSubType").value,
+            nama_pihak: party,
+            qty: qty,
+            kondisi: document.getElementById("consignCond").value,
+            tanggal: document.getElementById("consignDate").value,
+            no_doc: document.getElementById("consignDocNo").value.trim(),
+            catatan: document.getElementById("consignNotes").value.trim()
+          }
+        });
+        if (res.unauthorized) { signOutSession(); return; }
+        if (res.error) {
+          errEl.textContent = res.error;
+          errEl.style.display = "block";
+          return;
+        }
+        form.reset();
+        document.getElementById("consignDate").value = getTodayIso();
+        document.getElementById("consignQty").value = "1";
+        await refreshData();
+        renderConsignTable();
+        showToast("Mutasi pinjam agen / titipan LPG 50 kg berhasil dicatat.");
+      } catch (err) {
+        errEl.textContent = "Gagal menyimpan mutasi: " + err.message;
+        errEl.style.display = "block";
+      } finally {
+        saveBtn.textContent = "Simpan Mutasi";
+        validateConsignBtn();
+      }
+    });
   });
 })();
