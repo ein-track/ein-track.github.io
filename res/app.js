@@ -7,6 +7,12 @@ const GOOGLE_CLIENT_ID = "503622156900-croba059bg083vs923bokhi2o04dvt2q.apps.goo
 const AUTH_SESSION_KEY = "gas_tracker_google_session_v6";
 
 let allCylinders = [];
+let lpgData = {
+  stock: { gudang_isian: 0, gudang_kosong: 0, dipinjam_relasi: 0, total_aset: 0 },
+  loans: []
+};
+let salesTxMode = "serial"; // "serial" | "lpg"
+let purchaseTxMode = "serial"; // "serial" | "lpg"
 let pendingAuthAction = null;
 let toastTimer = null;
 
@@ -97,10 +103,10 @@ function updateStatusBadges(syncOk = true) {
     syncPill.textContent = "URL API Belum Diatur";
     syncPill.className = "pill sync-error";
   } else if (syncOk) {
-    syncPill.textContent = "Tersinkronisasi Google Sheet";
+    syncPill.textContent = "Data Tersinkronisasi";
     syncPill.className = "pill sync-cloud";
   } else {
-    syncPill.textContent = "Gagal Sinkronisasi Sheet";
+    syncPill.textContent = "Gagal Sinkronisasi Data";
     syncPill.className = "pill sync-error";
   }
 
@@ -362,6 +368,16 @@ async function refreshData() {
       allCylinders = data;
       updateStatusBadges(true);
       renderView();
+    } else if (data && Array.isArray(data.cylinders)) {
+      allCylinders = data.cylinders;
+      if (data.lpg) {
+        lpgData = {
+          stock: data.lpg.stock || lpgData.stock,
+          loans: Array.isArray(data.lpg.loans) ? data.lpg.loans : []
+        };
+      }
+      updateStatusBadges(true);
+      renderView();
     } else if (data && data.error) {
       updateStatusBadges(false);
       showToast("Kesalahan API Sheet: " + data.error);
@@ -388,6 +404,16 @@ function renderView() {
   document.getElementById("statRefill").textContent = allCylinders.filter(
     c => c.location === "Di Pengisian" || c.location === "Di Stasiun Pengisian"
   ).length;
+
+  const stLpg = lpgData.stock || {};
+  const lpgFilled = Number(stLpg.gudang_isian) || 0;
+  const lpgEmpty = Number(stLpg.gudang_kosong) || 0;
+  const lpgLoan = Number(stLpg.dipinjam_relasi) || 0;
+  document.getElementById("lpgStatFilled").textContent = lpgFilled;
+  document.getElementById("lpgStatEmpty").textContent = lpgEmpty;
+  document.getElementById("lpgStatLoan").textContent = lpgLoan;
+  document.getElementById("lpgStatTotal").textContent = lpgFilled + lpgEmpty + lpgLoan;
+  document.getElementById("lpgLoanClientCount").textContent = (lpgData.loans || []).length;
 
   const q = document.getElementById("searchInput").value.trim().toLowerCase();
   const ownFilter = document.getElementById("ownershipFilter").value;
@@ -550,12 +576,12 @@ function extractCylNumFromInput(rawVal) {
 
 function populateTransactionDatalists() {
   // Datalist Relasi & Stasiun dari data existing
-  const clients = Array.from(new Set(
-    allCylinders
+  const clients = Array.from(new Set([
+    ...allCylinders
       .filter(c => c.location === "Di Relasi" || c.location === "Di Pelanggan")
-      .map(c => String(c.client_or_station || "").trim())
-      .filter(Boolean)
-  )).sort();
+      .map(c => String(c.client_or_station || "").trim()),
+    ...(lpgData.loans || []).map(l => String(l.nama_relasi || "").trim())
+  ].filter(Boolean))).sort();
 
   const stations = Array.from(new Set(
     allCylinders
@@ -588,7 +614,7 @@ function populateTransactionDatalists() {
   let pCandidates = [];
   if (pType === "Kirim Refill") {
     pCandidates = allCylinders.filter(c => isWarehouseLocation(c.location) && String(c.status || "").toLowerCase() === "kosongan");
-  } else if (pType === "Terima Refill") {
+  } else if (pType === "Terima Refill" || pType === "Terima Refill Langsung Relasi") {
     pCandidates = allCylinders.filter(c => c.location === "Di Pengisian" || c.location === "Di Stasiun Pengisian");
   }
   document.getElementById("purchaseDatalist").innerHTML = pCandidates.map(c =>
@@ -706,6 +732,57 @@ document.addEventListener("click", (e) => {
   renderAllTxChipLists();
 });
 
+function setSalesTxMode(mode) {
+  salesTxMode = mode;
+  const isLpg = mode === "lpg";
+  document.getElementById("salesSerialPane").style.display = isLpg ? "none" : "block";
+  document.getElementById("salesLpgPane").style.display = isLpg ? "block" : "none";
+  document.getElementById("salesModeSerialBtn").className = isLpg ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm";
+  document.getElementById("salesModeLpgBtn").className = isLpg ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
+  if (isLpg) {
+    document.getElementById("salesLpgAvailPill").textContent = Number(lpgData.stock.gudang_isian) || 0;
+    updateSalesLpgLoanPreview();
+  }
+}
+
+function updateSalesLpgLoanPreview() {
+  const outQty = Math.max(0, parseInt(document.getElementById("salesLpgOutQty").value, 10) || 0);
+  const inQty = Math.max(0, parseInt(document.getElementById("salesLpgInQty").value, 10) || 0);
+  const diff = outQty - inQty;
+  const previewEl = document.getElementById("salesLpgLoanPreview");
+  if (diff > 0) {
+    previewEl.textContent = `Relasi PINJAM tabung LPG 50 kg sebanyak +${diff} tabung (kirim ${outQty}, tarik kosong ${inQty}).`;
+  } else if (diff < 0) {
+    previewEl.textContent = `Relasi MENGEMBALIKAN pinjaman LPG 50 kg sebanyak ${Math.abs(diff)} tabung (kirim ${outQty}, tarik kosong ${inQty}).`;
+  } else {
+    previewEl.textContent = "Tukar tabung 1:1 (tidak ada perubahan saldo pinjaman relasi).";
+  }
+}
+
+function syncSalesIncomingDestVisibility() {
+  const dest = document.getElementById("salesIncomingDest").value;
+  const isDirectRefill = dest === "Di Pengisian";
+  const destGroup = document.getElementById("salesIncomingDestGroup");
+  const stGroup = document.getElementById("salesIncomingStationGroup");
+  const titleEl = document.getElementById("salesInSectionTitle");
+
+  if (isDirectRefill) {
+    stGroup.style.display = "flex";
+    destGroup.classList.remove("full");
+    if (titleEl) titleEl.textContent = "2. Tabung Kosongan dari Relasi (→ Langsung ke Pengisian)";
+  } else {
+    stGroup.style.display = "none";
+    destGroup.classList.add("full");
+    if (titleEl) titleEl.textContent = "2. Tabung Kosongan dari Relasi (→ Di Gudang)";
+  }
+}
+
+document.getElementById("salesIncomingDest").addEventListener("change", syncSalesIncomingDestVisibility);
+document.getElementById("salesModeSerialBtn").addEventListener("click", () => setSalesTxMode("serial"));
+document.getElementById("salesModeLpgBtn").addEventListener("click", () => setSalesTxMode("lpg"));
+document.getElementById("salesLpgOutQty").addEventListener("input", updateSalesLpgLoanPreview);
+document.getElementById("salesLpgInQty").addEventListener("input", updateSalesLpgLoanPreview);
+
 // Buka Modal Penjualan
 document.getElementById("salesTxBtn").addEventListener("click", () => {
   requireAuth(() => {
@@ -713,7 +790,12 @@ document.getElementById("salesTxBtn").addEventListener("click", () => {
     salesInList = [];
     document.getElementById("salesForm").reset();
     document.getElementById("salesDate").value = getTodayIso();
+    document.getElementById("salesLpgOutQty").value = "0";
+    document.getElementById("salesLpgInQty").value = "0";
+    document.getElementById("salesIncomingDest").value = "Di Gudang";
     document.getElementById("salesError").style.display = "none";
+    syncSalesIncomingDestVisibility();
+    setSalesTxMode("serial");
     populateTransactionDatalists();
     renderAllTxChipLists();
     document.getElementById("salesModal").classList.add("open");
@@ -760,8 +842,71 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
     errEl.style.display = "block";
     return;
   }
+
+  const incomingDest = document.getElementById("salesIncomingDest").value;
+  const incomingStation = document.getElementById("salesIncomingStation").value.trim();
+
+  if (salesTxMode === "lpg") {
+    const qtyOut = Math.max(0, parseInt(document.getElementById("salesLpgOutQty").value, 10) || 0);
+    const qtyIn = Math.max(0, parseInt(document.getElementById("salesLpgInQty").value, 10) || 0);
+    if (qtyOut === 0 && qtyIn === 0) {
+      errEl.textContent = "Isi minimal Qty Isian Keluar atau Qty Kosongan Masuk.";
+      errEl.style.display = "block";
+      return;
+    }
+    if (qtyIn > 0 && incomingDest === "Di Pengisian" && !incomingStation) {
+      errEl.textContent = "Isi nama stasiun refill / agen tujuan tabung kosongan.";
+      errEl.style.display = "block";
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyimpan Transaksi LPG...";
+    try {
+      const res = await postToSheet({
+        action: "record_lpg_sales",
+        transaction: {
+          tanggal: document.getElementById("salesDate").value,
+          no_sj_inv: document.getElementById("salesDocNo").value.trim(),
+          nama_relasi: clientName,
+          qty_keluar: qtyOut,
+          qty_masuk: qtyIn,
+          incoming_dest: incomingDest,
+          incoming_station: incomingStation,
+          catatan: document.getElementById("salesNotes").value.trim()
+        }
+      });
+
+      if (res.unauthorized) {
+        signOutSession();
+        return;
+      }
+      if (res.error) {
+        errEl.textContent = res.error;
+        errEl.style.display = "block";
+        return;
+      }
+
+      document.getElementById("salesModal").classList.remove("open");
+      await refreshData();
+      showToast(`Penjualan LPG 50 kg dicatat (${qtyOut} keluar, ${qtyIn} masuk).`);
+    } catch (err) {
+      errEl.textContent = "Gagal mencatat penjualan LPG: " + err.message;
+      errEl.style.display = "block";
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Simpan & Update Tabung";
+    }
+    return;
+  }
+
   if (!salesOutList.length && !salesInList.length) {
     errEl.textContent = "Tambahkan minimal 1 nomor tabung keluar (isian) atau tabung masuk (kosongan).";
+    errEl.style.display = "block";
+    return;
+  }
+  if (salesInList.length > 0 && incomingDest === "Di Pengisian" && !incomingStation) {
+    errEl.textContent = "Isi nama stasiun refill tujuan tabung kosongan dari relasi.";
     errEl.style.display = "block";
     return;
   }
@@ -775,6 +920,8 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
         tanggal: document.getElementById("salesDate").value,
         no_sj_inv: document.getElementById("salesDocNo").value.trim(),
         nama_relasi: clientName,
+        incoming_dest: incomingDest,
+        incoming_station: incomingStation,
         catatan: document.getElementById("salesNotes").value.trim(),
         outgoing: salesOutList,
         incoming: salesInList
@@ -804,20 +951,60 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
   }
 });
 
+function setPurchaseTxMode(mode) {
+  purchaseTxMode = mode;
+  const isLpg = mode === "lpg";
+  const typeSelect = document.getElementById("purchaseType");
+  if (isLpg) {
+    typeSelect.innerHTML = `
+      <option value="Tukar Refill LPG">Tukar Refill LPG (Kosong Gudang &rarr; Isian Gudang)</option>
+      <option value="Terima Refill Langsung Relasi">Tukar Refill &rarr; Langsung Kirim ke Relasi</option>
+      <option value="Beli Tabung Baru">Beli Tabung Baru LPG 50 kg (Tambah Aset ke Gudang)</option>
+    `;
+  } else {
+    typeSelect.innerHTML = `
+      <option value="Kirim Refill">Kirim Refill (Kosongan &rarr; Di Pengisian)</option>
+      <option value="Terima Refill">Terima Refill Selesai (&rarr; Isian Di Gudang)</option>
+      <option value="Terima Refill Langsung Relasi">Terima Refill &rarr; Langsung Kirim ke Relasi</option>
+      <option value="Beli Tabung Baru">Beli Tabung Baru (Tambah ASET ke Gudang)</option>
+    `;
+  }
+  document.getElementById("purchaseSerialPane").style.display = isLpg ? "none" : "block";
+  document.getElementById("purchaseLpgPane").style.display = isLpg ? "block" : "none";
+  document.getElementById("purchaseModeSerialBtn").className = isLpg ? "btn btn-outline btn-sm" : "btn btn-primary btn-sm";
+  document.getElementById("purchaseModeLpgBtn").className = isLpg ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
+  syncPurchaseTypeHint();
+}
+
 // Buka Modal Pembelian / Pengisian
 function syncPurchaseTypeHint() {
   const pType = document.getElementById("purchaseType").value;
   const subEl = document.getElementById("purchaseListSub");
-  if (pType === "Kirim Refill") {
+  const lpgHintEl = document.getElementById("purchaseLpgHint");
+  const directGroup = document.getElementById("purchaseDirectClientGroup");
+  document.getElementById("purchaseLpgEmptyPill").textContent = Number(lpgData.stock.gudang_kosong) || 0;
+
+  const isDirect = pType === "Terima Refill Langsung Relasi";
+  if (directGroup) directGroup.style.display = isDirect ? "flex" : "none";
+
+  if (pType === "Tukar Refill LPG") {
+    lpgHintEl.textContent = "Tukar tabung: Stok Gudang Kosong berkurang & Gudang Isian bertambah";
+  } else if (pType === "Kirim Refill") {
     subEl.textContent = "Tabung terpilih akan berubah menjadi Kosongan • Di Pengisian";
   } else if (pType === "Terima Refill") {
     subEl.textContent = "Tabung terpilih akan berubah menjadi Isian • Di Gudang";
+  } else if (isDirect) {
+    subEl.textContent = "Tabung selesai refill langsung berubah menjadi Isian • Di Relasi tujuan";
+    lpgHintEl.textContent = "Tukar kosong gudang di agen/SPBE lalu langsung kirim ke relasi tujuan";
   } else {
     subEl.textContent = "Ketik nomor tabung baru untuk didaftarkan sebagai ASET • Isian • Di Gudang";
+    lpgHintEl.textContent = "Menambah total aset tabung LPG 50 kg baru (Isian) ke Gudang";
   }
   populateTransactionDatalists();
 }
 
+document.getElementById("purchaseModeSerialBtn").addEventListener("click", () => setPurchaseTxMode("serial"));
+document.getElementById("purchaseModeLpgBtn").addEventListener("click", () => setPurchaseTxMode("lpg"));
 document.getElementById("purchaseType").addEventListener("change", syncPurchaseTypeHint);
 
 document.getElementById("purchaseTxBtn").addEventListener("click", () => {
@@ -825,8 +1012,9 @@ document.getElementById("purchaseTxBtn").addEventListener("click", () => {
     purchaseItemList = [];
     document.getElementById("purchaseForm").reset();
     document.getElementById("purchaseDate").value = getTodayIso();
+    document.getElementById("purchaseLpgQty").value = "1";
     document.getElementById("purchaseError").style.display = "none";
-    syncPurchaseTypeHint();
+    setPurchaseTxMode("serial");
     renderAllTxChipLists();
     document.getElementById("purchaseModal").classList.add("open");
   });
@@ -854,12 +1042,68 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
   const saveBtn = document.getElementById("savePurchaseBtn");
   errEl.style.display = "none";
 
+  const pTypeVal = document.getElementById("purchaseType").value;
   const supplier = document.getElementById("purchaseSupplier").value.trim();
+  const directClient = document.getElementById("purchaseDirectClient").value.trim();
+
   if (!supplier) {
     errEl.textContent = "Nama stasiun pengisian / supplier wajib diisi.";
     errEl.style.display = "block";
     return;
   }
+  if (pTypeVal === "Terima Refill Langsung Relasi" && !directClient) {
+    errEl.textContent = "Nama relasi tujuan wajib diisi untuk pengiriman langsung ke relasi.";
+    errEl.style.display = "block";
+    return;
+  }
+
+  if (purchaseTxMode === "lpg") {
+    const qty = Math.max(0, parseInt(document.getElementById("purchaseLpgQty").value, 10) || 0);
+    if (qty <= 0) {
+      errEl.textContent = "Masukkan jumlah (Qty) LPG 50 kg minimal 1.";
+      errEl.style.display = "block";
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyimpan Transaksi LPG...";
+    try {
+      const res = await postToSheet({
+        action: "record_lpg_purchase",
+        transaction: {
+          jenis_transaksi: pTypeVal,
+          tanggal: document.getElementById("purchaseDate").value,
+          no_po_sj: document.getElementById("purchaseDocNo").value.trim(),
+          supplier_stasiun: supplier,
+          direct_client: directClient,
+          qty: qty,
+          catatan: document.getElementById("purchaseNotes").value.trim()
+        }
+      });
+
+      if (res.unauthorized) {
+        signOutSession();
+        return;
+      }
+      if (res.error) {
+        errEl.textContent = res.error;
+        errEl.style.display = "block";
+        return;
+      }
+
+      document.getElementById("purchaseModal").classList.remove("open");
+      await refreshData();
+      showToast(`Transaksi LPG 50 kg dicatat (${qty} tabung).`);
+    } catch (err) {
+      errEl.textContent = "Gagal mencatat transaksi LPG: " + err.message;
+      errEl.style.display = "block";
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Simpan & Update Tabung";
+    }
+    return;
+  }
+
   if (!purchaseItemList.length) {
     errEl.textContent = "Tambahkan minimal 1 nomor tabung.";
     errEl.style.display = "block";
@@ -872,10 +1116,11 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
     const res = await postToSheet({
       action: "record_purchase",
       transaction: {
-        jenis_transaksi: document.getElementById("purchaseType").value,
+        jenis_transaksi: pTypeVal,
         tanggal: document.getElementById("purchaseDate").value,
         no_po_sj: document.getElementById("purchaseDocNo").value.trim(),
         supplier_stasiun: supplier,
+        direct_client: directClient,
         catatan: document.getElementById("purchaseNotes").value.trim(),
         items: purchaseItemList
       }
@@ -1402,6 +1647,28 @@ refreshData();
 
           <h4 style="margin-top:20px;margin-bottom:4px;">B. Stok Tabung MILIK RELASI (${relasiCyls.length} Tabung)</h4>
           ${buildStockTableHtml(relasiCyls, "Belum ada data tabung MILIK RELASI.")}
+
+          <h4 style="margin-top:20px;margin-bottom:4px;">C. Stok Tabung LPG 50 kg (Berbasis Kuantitas)</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th class="right">Gudang (Isian)</th>
+                <th class="right">Gudang (Kosong)</th>
+                <th class="right">Dipinjam Relasi</th>
+                <th class="right">Total Aset LPG</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>LPG 50 kg</strong></td>
+                <td class="right">${Number(lpgData.stock.gudang_isian) || 0}</td>
+                <td class="right">${Number(lpgData.stock.gudang_kosong) || 0}</td>
+                <td class="right">${Number(lpgData.stock.dipinjam_relasi) || 0}</td>
+                <td class="right"><strong>${(Number(lpgData.stock.gudang_isian) || 0) + (Number(lpgData.stock.gudang_kosong) || 0) + (Number(lpgData.stock.dipinjam_relasi) || 0)}</strong></td>
+              </tr>
+            </tbody>
+          </table>
         `;
       }
 
@@ -1454,6 +1721,80 @@ refreshData();
     } finally {
       printBtn.disabled = false;
       printBtn.textContent = "Print Ringkasan";
+    }
+  });
+})();
+
+/* Modal Daftar Pinjaman Relasi LPG 50 kg & Pengaturan Stok Awal */
+(function initLpgModals() {
+  const loansBtn = document.getElementById("lpgLoansBtn");
+  const loansModal = document.getElementById("lpgLoansModal");
+  const loansCloseBtn = document.getElementById("lpgLoansCloseBtn");
+
+  const adjustBtn = document.getElementById("lpgAdjustBtn");
+  const adjustModal = document.getElementById("lpgAdjustModal");
+  const adjustCancelBtn = document.getElementById("lpgAdjustCancelBtn");
+  const adjustForm = document.getElementById("lpgAdjustForm");
+
+  loansBtn?.addEventListener("click", () => {
+    const loans = lpgData.loans || [];
+    const tbody = document.getElementById("lpgLoansBody");
+    tbody.innerHTML = loans.length
+      ? loans.map(l => `
+          <tr>
+            <td><strong>${esc(l.nama_relasi)}</strong></td>
+            <td style="text-align:right;"><span class="badge status-kosongan">${esc(l.qty_dipinjam)} Tabung</span></td>
+            <td class="audit-time">${esc(l.updated_at || "-")}</td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="3" style="text-align:center;color:var(--muted);">Tidak ada relasi yang meminjam tabung LPG 50 kg.</td></tr>`;
+    loansModal.classList.add("open");
+  });
+
+  loansCloseBtn?.addEventListener("click", () => loansModal.classList.remove("open"));
+
+  adjustBtn?.addEventListener("click", () => {
+    requireAuth(() => {
+      const st = lpgData.stock || {};
+      document.getElementById("adjLpgFilled").value = Number(st.gudang_isian) || 0;
+      document.getElementById("adjLpgEmpty").value = Number(st.gudang_kosong) || 0;
+      document.getElementById("adjLpgLoan").value = Number(st.dipinjam_relasi) || 0;
+      adjustModal.classList.add("open");
+    });
+  });
+
+  adjustCancelBtn?.addEventListener("click", () => adjustModal.classList.remove("open"));
+
+  adjustForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById("saveLpgAdjustBtn");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyimpan...";
+    try {
+      const res = await postToSheet({
+        action: "adjust_lpg_stock",
+        stock: {
+          gudang_isian: Number(document.getElementById("adjLpgFilled").value) || 0,
+          gudang_kosong: Number(document.getElementById("adjLpgEmpty").value) || 0,
+          dipinjam_relasi: Number(document.getElementById("adjLpgLoan").value) || 0
+        }
+      });
+      if (res.unauthorized) {
+        signOutSession();
+        return;
+      }
+      if (res.error) {
+        alert("Gagal menyimpan stok LPG: " + res.error);
+        return;
+      }
+      adjustModal.classList.remove("open");
+      await refreshData();
+      showToast("Stok LPG 50 kg berhasil diperbarui.");
+    } catch (err) {
+      alert("Kesalahan: " + err.message);
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Simpan Stok LPG";
     }
   });
 })();

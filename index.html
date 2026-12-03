@@ -18,7 +18,7 @@
       <h1>Energi Indogas Nusantara</h1>
       <div class="subtitle-row">
         <span class="subtitle">Lacak tabung berdasarkan nomor tabung</span>
-        <span id="syncPill" class="pill sync-cloud">Tersinkronisasi Google Sheet</span>
+        <span id="syncPill" class="pill sync-cloud">Data Tersinkronisasi</span>
         <span id="authPill" class="pill auth-locked">Mode Lihat Saja</span>
       </div>
     </div>
@@ -54,6 +54,26 @@
     <div class="stat-card">
       <div class="label">Di Pengisian</div>
       <div class="value" id="statRefill">0</div>
+    </div>
+  </div>
+
+  <!-- Ringkasan Stok LPG 50 kg (Berbasis Kuantitas) -->
+  <div class="lpg-strip" id="lpgSummaryStrip">
+    <div class="lpg-strip-left">
+      <span class="lpg-tag">LPG 50 kg</span>
+      <div class="lpg-metrics">
+        <span>Gudang Isian: <strong id="lpgStatFilled">0</strong></span>
+        <span class="lpg-dot">&bull;</span>
+        <span>Gudang Kosong: <strong id="lpgStatEmpty">0</strong></span>
+        <span class="lpg-dot">&bull;</span>
+        <span>Dipinjam Relasi: <strong id="lpgStatLoan">0</strong></span>
+        <span class="lpg-dot">&bull;</span>
+        <span>Total Aset: <strong id="lpgStatTotal">0</strong></span>
+      </div>
+    </div>
+    <div class="lpg-strip-actions">
+      <button type="button" id="lpgLoansBtn" class="btn btn-outline btn-sm">Pinjaman Relasi (<span id="lpgLoanClientCount">0</span>)</button>
+      <button type="button" id="lpgAdjustBtn" class="btn btn-outline btn-sm auth-only" style="display:none;">Atur Stok Awal</button>
     </div>
   </div>
 
@@ -267,6 +287,10 @@
       Otomatis memperbarui lokasi tabung di sheet utama & mencatat ke sheet <code>Log_Penjualan</code>. Anda dapat mencatat <strong>Tabung Isian Keluar</strong> sekaligus <strong>Tabung Kosongan Masuk (Tukar Tabung)</strong> dalam 1 Surat Jalan.
     </p>
     <div id="salesError" class="error-banner"></div>
+    <div class="mode-switch">
+      <button type="button" class="btn btn-primary btn-sm" id="salesModeSerialBtn">Tabung Bernomor Seri</button>
+      <button type="button" class="btn btn-outline btn-sm" id="salesModeLpgBtn">LPG 50 kg (Kuantitas / Pinjam)</button>
+    </div>
     <form id="salesForm">
       <div class="form-grid">
         <div class="form-group">
@@ -275,7 +299,7 @@
         </div>
         <div class="form-group">
           <label for="salesDocNo">No. Surat Jalan / Invoice</label>
-          <input type="text" id="salesDocNo" placeholder="cth. SJ/EIN/2026/11/001" />
+          <input type="text" id="salesDocNo" placeholder="cth. SJ/EIN/2026/12/001" />
         </div>
         <div class="form-group full">
           <label for="salesClient">Nama Relasi / Pelanggan *</label>
@@ -284,43 +308,83 @@
         </div>
       </div>
 
-      <!-- Bagian 1: Tabung Isian Keluar ke Relasi -->
-      <div class="tx-section tx-out-section">
-        <div class="tx-section-header">
-          <div>
-            <strong>1. Tabung Isian Keluar (→ Di Relasi)</strong>
-            <div class="tx-sub">Pilih tabung dari daftar atau ketik nomor baru</div>
+      <!-- Mode A: Tabung Bernomor Seri -->
+      <div id="salesSerialPane">
+        <div class="tx-section tx-out-section">
+          <div class="tx-section-header">
+            <div>
+              <strong>1. Tabung Isian Keluar (→ Di Relasi)</strong>
+              <div class="tx-sub">Pilih tabung dari daftar atau ketik nomor baru</div>
+            </div>
+            <span class="tx-qty-pill">Qty Keluar: <strong id="salesOutQty">0</strong></span>
           </div>
-          <span class="tx-qty-pill">Qty Keluar: <strong id="salesOutQty">0</strong></span>
+          <div class="tx-input-row">
+            <input type="text" id="salesOutInput" list="salesOutDatalist" placeholder="Pilih atau ketik No. Tabung Keluar (cth. TBG-O2-001)" />
+            <datalist id="salesOutDatalist"></datalist>
+            <button type="button" class="btn btn-primary btn-sm" id="salesOutAddBtn">+ Tambah</button>
+          </div>
+          <div id="salesOutChips" class="tx-chip-list"></div>
         </div>
-        <div class="tx-input-row">
-          <input type="text" id="salesOutInput" list="salesOutDatalist" placeholder="Pilih atau ketik No. Tabung Keluar (cth. TBG-O2-001)" />
-          <datalist id="salesOutDatalist"></datalist>
-          <button type="button" class="btn btn-primary btn-sm" id="salesOutAddBtn">+ Tambah</button>
+
+        <div class="tx-section tx-in-section">
+          <div class="tx-section-header">
+            <div>
+              <strong id="salesInSectionTitle">2. Tabung Kosongan dari Relasi (&rarr; Di Gudang)</strong>
+              <div class="tx-sub">Opsional — kosongkan jika pengiriman tanpa penarikan tabung kosong</div>
+            </div>
+            <span class="tx-qty-pill">Qty Masuk: <strong id="salesInQty">0</strong></span>
+          </div>
+          <div class="tx-input-row">
+            <input type="text" id="salesInInput" list="salesInDatalist" placeholder="Pilih atau ketik No. Tabung Kosongan Masuk" />
+            <datalist id="salesInDatalist"></datalist>
+            <button type="button" class="btn btn-outline btn-sm" id="salesInAddBtn">+ Tambah</button>
+          </div>
+          <div id="salesInChips" class="tx-chip-list"></div>
         </div>
-        <div id="salesOutChips" class="tx-chip-list"></div>
       </div>
 
-      <!-- Bagian 2: Tabung Kosongan Masuk dari Relasi (Tukar Tabung) -->
-      <div class="tx-section tx-in-section">
-        <div class="tx-section-header">
-          <div>
-            <strong>2. Tabung Kosongan Masuk / Tukar Tabung (→ Di Gudang)</strong>
-            <div class="tx-sub">Opsional — kosongkan jika pengiriman tanpa penarikan tabung kosong</div>
+      <!-- Mode B: LPG 50 kg (Kuantitas & Pinjam Tabung) -->
+      <div id="salesLpgPane" style="display:none;">
+        <div class="tx-section tx-lpg-section">
+          <div class="tx-section-header">
+            <div>
+              <strong>Transaksi Kuantitas LPG 50 kg</strong>
+              <div class="tx-sub">Selisih (Keluar &minus; Masuk) otomatis tercatat sebagai pinjaman / pengembalian tabung relasi</div>
+            </div>
+            <span class="tx-qty-pill">Stok Isian: <strong id="salesLpgAvailPill">0</strong></span>
           </div>
-          <span class="tx-qty-pill">Qty Masuk: <strong id="salesInQty">0</strong></span>
+          <div class="form-grid" style="margin-top:8px;">
+            <div class="form-group">
+              <label for="salesLpgOutQty">Qty Isian Keluar (Kirim ke Relasi)</label>
+              <input type="number" id="salesLpgOutQty" min="0" value="0" />
+            </div>
+            <div class="form-group">
+              <label for="salesLpgInQty">Qty Kosongan Masuk (Tukar / Kembali)</label>
+              <input type="number" id="salesLpgInQty" min="0" value="0" />
+            </div>
+          </div>
+          <div id="salesLpgLoanPreview" class="lpg-loan-preview">Tukar tabung 1:1 (tidak ada perubahan pinjaman).</div>
         </div>
-        <div class="tx-input-row">
-          <input type="text" id="salesInInput" list="salesInDatalist" placeholder="Pilih atau ketik No. Tabung Kosongan Masuk" />
-          <datalist id="salesInDatalist"></datalist>
-          <button type="button" class="btn btn-outline btn-sm" id="salesInAddBtn">+ Tambah</button>
+      </div>
+
+      <!-- Tujuan Tabung Kosongan yang Ditarik dari Relasi -->
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="form-group" id="salesIncomingDestGroup">
+          <label for="salesIncomingDest">Tujuan Tabung Kosongan dari Relasi</label>
+          <select id="salesIncomingDest">
+            <option value="Di Gudang">Kembali ke Gudang (Di Gudang)</option>
+            <option value="Di Pengisian">Langsung ke Stasiun Refill (Di Pengisian)</option>
+          </select>
         </div>
-        <div id="salesInChips" class="tx-chip-list"></div>
+        <div class="form-group" id="salesIncomingStationGroup" style="display:none;">
+          <label for="salesIncomingStation">Nama Stasiun Refill / Agen Tujuan *</label>
+          <input type="text" id="salesIncomingStation" list="stationDatalist" placeholder="cth. Pengisian Samator" />
+        </div>
       </div>
 
       <div class="form-group full" style="margin-top:12px;">
         <label for="salesNotes">Catatan Pengiriman</label>
-        <input type="text" id="salesNotes" placeholder="cth. Driver Pak Budi, Tukar tabung kosong" />
+        <input type="text" id="salesNotes" placeholder="contoh: Tabung klaim, Jual berikut tabung" />
       </div>
 
       <div class="modal-footer">
@@ -339,6 +403,10 @@
       Otomatis memperbarui status & lokasi tabung di sheet utama & mencatat ke sheet <code>Log_Pembelian</code>.
     </p>
     <div id="purchaseError" class="error-banner"></div>
+    <div class="mode-switch">
+      <button type="button" class="btn btn-primary btn-sm" id="purchaseModeSerialBtn">Tabung Bernomor Seri</button>
+      <button type="button" class="btn btn-outline btn-sm" id="purchaseModeLpgBtn">LPG 50 kg (Kuantitas)</button>
+    </div>
     <form id="purchaseForm">
       <div class="form-grid">
         <div class="form-group">
@@ -346,6 +414,7 @@
           <select id="purchaseType" required>
             <option value="Kirim Refill">Kirim Refill (Kosongan → Di Pengisian)</option>
             <option value="Terima Refill">Terima Refill Selesai (→ Isian Di Gudang)</option>
+            <option value="Terima Refill Langsung Relasi">Terima Refill → Langsung Kirim ke Relasi</option>
             <option value="Beli Tabung Baru">Beli Tabung Baru (Tambah ASET ke Gudang)</option>
           </select>
         </div>
@@ -355,16 +424,21 @@
         </div>
         <div class="form-group">
           <label for="purchaseDocNo">No. PO / Surat Jalan</label>
-          <input type="text" id="purchaseDocNo" placeholder="cth. PO/EIN/2026/11/015" />
+          <input type="text" id="purchaseDocNo" placeholder="cth. PO/EIN/2026/12/015" />
         </div>
         <div class="form-group">
           <label for="purchaseSupplier">Nama Stasiun Pengisian / Supplier *</label>
-          <input type="text" id="purchaseSupplier" list="stationDatalist" required placeholder="cth. Pengisian Samator" />
+          <input type="text" id="purchaseSupplier" list="stationDatalist" required placeholder="cth. SPBE / Pengisian Samator" />
           <datalist id="stationDatalist"></datalist>
+        </div>
+        <div class="form-group full" id="purchaseDirectClientGroup" style="display:none;">
+          <label for="purchaseDirectClient">Nama Relasi Tujuan (Kirim Langsung dari Refill) *</label>
+          <input type="text" id="purchaseDirectClient" list="clientDatalist" placeholder="cth. PT OJI" />
         </div>
       </div>
 
-      <div class="tx-section tx-purchase-section">
+      <!-- Mode A: Tabung Bernomor Seri -->
+      <div id="purchaseSerialPane" class="tx-section tx-purchase-section">
         <div class="tx-section-header">
           <div>
             <strong id="purchaseListTitle">Daftar Tabung Transaksi</strong>
@@ -378,6 +452,21 @@
           <button type="button" class="btn btn-primary btn-sm" id="purchaseItemAddBtn">+ Tambah</button>
         </div>
         <div id="purchaseChips" class="tx-chip-list"></div>
+      </div>
+
+      <!-- Mode B: LPG 50 kg (Kuantitas - Sistem Tukar Tabung) -->
+      <div id="purchaseLpgPane" class="tx-section tx-lpg-section" style="display:none;">
+        <div class="tx-section-header">
+          <div>
+            <strong>Transaksi Kuantitas LPG 50 kg</strong>
+            <div class="tx-sub" id="purchaseLpgHint">Tukar tabung kosong gudang dengan tabung isian dari agen/SPBE</div>
+          </div>
+          <span class="tx-qty-pill">Kosong Gudang: <strong id="purchaseLpgEmptyPill">0</strong></span>
+        </div>
+        <div class="form-group" style="margin-top:8px;">
+          <label for="purchaseLpgQty">Jumlah (Qty) Tabung LPG 50 kg *</label>
+          <input type="number" id="purchaseLpgQty" min="1" value="1" />
+        </div>
       </div>
 
       <div class="form-group full" style="margin-top:12px;">
@@ -515,6 +604,57 @@
       <button type="button" class="btn btn-outline" id="btnCancelReport">Batal</button>
       <button type="button" class="btn btn-primary" id="btnExecutePrint">Print Ringkasan</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal Daftar Pinjaman Tabung LPG 50 kg per Relasi -->
+<div class="modal-backdrop" id="lpgLoansModal">
+  <div class="modal modal-sm">
+    <h2>Pinjaman Tabung LPG 50 kg</h2>
+    <p class="help-text">Daftar relasi yang saat ini masih meminjam tabung LPG 50 kg milik perusahaan.</p>
+    <div class="table-wrap" style="margin-top:10px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Nama Relasi</th>
+            <th style="text-align:right;">Dipinjam</th>
+            <th>Update</th>
+          </tr>
+        </thead>
+        <tbody id="lpgLoansBody"></tbody>
+      </table>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="lpgLoansCloseBtn">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Pengaturan Saldo Awal / Koreksi Stok LPG 50 kg -->
+<div class="modal-backdrop" id="lpgAdjustModal">
+  <div class="modal modal-sm">
+    <h2>Atur Stok Awal LPG 50 kg</h2>
+    <p class="help-text">Gunakan formulir ini untuk mengisi saldo awal atau melakukan stok opname tabung LPG 50 kg.</p>
+    <form id="lpgAdjustForm">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="adjLpgFilled">Gudang (Isian)</label>
+          <input type="number" id="adjLpgFilled" min="0" required />
+        </div>
+        <div class="form-group">
+          <label for="adjLpgEmpty">Gudang (Kosong)</label>
+          <input type="number" id="adjLpgEmpty" min="0" required />
+        </div>
+        <div class="form-group full">
+          <label for="adjLpgLoan">Dipinjam Relasi</label>
+          <input type="number" id="adjLpgLoan" min="0" required />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="lpgAdjustCancelBtn">Batal</button>
+        <button type="submit" class="btn btn-primary" id="saveLpgAdjustBtn">Simpan Stok LPG</button>
+      </div>
+    </form>
   </div>
 </div>
 
