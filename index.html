@@ -60,23 +60,25 @@
   <!-- Ringkasan Stok LPG 50 kg (Berbasis Kuantitas) -->
   <div class="lpg-strip" id="lpgSummaryStrip">
     <div class="lpg-strip-left">
-      <span class="lpg-tag">LPG 50 kg</span>
+      <div class="lpg-header-row">
+        <span class="lpg-tag">LPG 50 kg</span>
+      </div>
       <div class="lpg-metrics">
-        <span>Gudang Isian: <strong id="lpgStatFilled">0</strong></span>
+        <span class="lpg-metric-item">Gudang Isian: <strong id="lpgStatFilled">0</strong></span>
         <span class="lpg-dot">&bull;</span>
-        <span>Gudang Kosong: <strong id="lpgStatEmpty">0</strong></span>
+        <span class="lpg-metric-item">Gudang Kosong: <strong id="lpgStatEmpty">0</strong></span>
         <span class="lpg-dot">&bull;</span>
-        <span>Dipinjam Relasi: <strong id="lpgStatLoan">0</strong></span>
+        <span class="lpg-metric-item">Dipinjam Relasi: <strong id="lpgStatLoan">0</strong></span>
         <span class="lpg-dot">&bull;</span>
-        <span>Pinjam Agen / Titipan: <strong id="lpgStatConsign">0</strong></span>
+        <span class="lpg-metric-item">Pinjam Agen / Titipan: <strong id="lpgStatConsign">0</strong></span>
         <span class="lpg-dot">&bull;</span>
-        <span>Aset Bersih: <strong id="lpgStatTotal">0</strong></span>
+        <span class="lpg-metric-item">Aset Bersih: <strong id="lpgStatTotal">0</strong></span>
       </div>
     </div>
     <div class="lpg-strip-actions">
-      <button type="button" id="lpgLoansBtn" class="btn btn-outline btn-sm">Pinjaman Relasi (<span id="lpgLoanClientCount">0</span>)</button>
-      <button type="button" id="lpgConsignBtn" class="btn btn-outline btn-sm">Pinjam Agen / Titipan (<span id="lpgConsignCount">0</span>)</button>
-      <button type="button" id="lpgAdjustBtn" class="btn btn-outline btn-sm auth-only" style="display:none;">Atur Stok Awal</button>
+      <button type="button" id="lpgLoansBtn" class="btn btn-outline btn-sm"><span>Pinjaman Relasi (<strong id="lpgLoanClientCount">0</strong>)</span></button>
+      <button type="button" id="lpgConsignBtn" class="btn btn-outline btn-sm"><span>Pinjam Agen / Titipan (<strong id="lpgConsignCount">0</strong>)</span></button>
+      <button type="button" id="lpgAdjustBtn" class="btn btn-outline btn-sm auth-only" style="display:none;"><span>Atur Stok Awal</span></button>
     </div>
   </div>
 
