@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EIN Cyl Tracker</title>
+  <title>EIN Cikarang</title>
   <link rel="icon" type="image/png" href="./res/ein_logo.png" />
   <link rel="apple-touch-icon" href="./res/ein_logo.png" />
   <link rel="stylesheet" href="./res/styles.css" />
@@ -96,6 +96,7 @@
       <button id="purchaseTxBtn" class="btn btn-tx-purchase auth-only" type="button" style="display:none;">+ Pembelian / Refill</button>
       <button id="txLogsBtn" class="btn btn-outline auth-only" type="button" style="display:none;">Log Transaksi</button>
       <button id="btnOpenReportModal" class="btn btn-outline auth-only" type="button" style="display:none;">Cetak Laporan</button>
+      <button id="btnWaDailyReport" class="btn btn-success auth-only" type="button" style="display:none;">Laporan WA Hari Ini</button>
     </div>
     <button id="addBtn" class="btn btn-primary auth-only" type="button" style="display:none;">+ Tambah Tabung</button>
   </div>
@@ -895,6 +896,34 @@
 
     <div class="modal-footer">
       <button type="button" class="btn btn-outline" id="lpgConsignCloseBtn">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Laporan Harian WhatsApp -->
+<div class="modal-backdrop" id="waReportModal">
+  <div class="modal modal-lg">
+    <h2>Laporan Harian WhatsApp</h2>
+    <p class="help-text">
+      Ringkasan transaksi harian &amp; posisi stok terkini dalam format teks siap kirim ke WhatsApp.
+    </p>
+    <div class="form-grid" style="margin-bottom:10px;">
+      <div class="form-group">
+        <label for="waReportDate">Tanggal Laporan</label>
+        <input type="date" id="waReportDate" />
+      </div>
+      <div class="form-group" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline btn-sm" id="waRefreshTextBtn">Muat Ulang Teks</button>
+      </div>
+    </div>
+    <div class="form-group full">
+      <label for="waReportText">Pratinjau Teks Laporan (Bisa Diedit Sebelum Dikirim)</label>
+      <textarea id="waReportText" rows="14" style="width:100%;font-family:monospace;font-size:0.84rem;padding:10px;border:1px solid var(--border);border-radius:8px;resize:vertical;line-height:1.45;"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" id="waReportCloseBtn">Tutup</button>
+      <button type="button" class="btn btn-outline" id="waCopyTextBtn">Salin Teks</button>
+      <button type="button" class="btn btn-success" id="waShareOpenBtn">Bagikan ke WhatsApp</button>
     </div>
   </div>
 </div>

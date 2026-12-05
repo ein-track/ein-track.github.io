@@ -2442,3 +2442,127 @@ refreshData();
     });
   });
 })();
+
+/* Laporan Harian WhatsApp (Teks Siap Kirim untuk Tanggal Berjalan) */
+(function initWhatsappDailyReport() {
+  const openBtn = document.getElementById("btnWaDailyReport");
+  const modal = document.getElementById("waReportModal");
+  const dateInput = document.getElementById("waReportDate");
+  const refreshTextBtn = document.getElementById("waRefreshTextBtn");
+  const textArea = document.getElementById("waReportText");
+  const closeBtn = document.getElementById("waReportCloseBtn");
+  const copyBtn = document.getElementById("waCopyTextBtn");
+  const shareBtn = document.getElementById("waShareOpenBtn");
+
+  if (!openBtn || !modal) return;
+
+  function formatIndoDate(isoStr) {
+    if (!isoStr || isoStr.length < 10) return isoStr || "-";
+    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const [y, m, d] = isoStr.slice(0, 10).split("-");
+    const mIdx = Math.max(0, Math.min(11, parseInt(m, 10) - 1));
+    return `${parseInt(d, 10)} ${months[mIdx]} ${y}`;
+  }
+
+  async function buildWhatsappReportText(targetDate) {
+    textArea.value = "Memuat data transaksi & stok hari ini...";
+    try {
+      const apiUrl = getApiUrl();
+      const sep = apiUrl.includes("?") ? "&" : "?";
+      const res = await fetch(`${apiUrl}${sep}resource=logs`);
+      const data = await res.json();
+
+      const todaySales = (Array.isArray(data.sales) ? data.sales : []).filter(s =>
+        String(s.tanggal || "").slice(0, 10) === targetDate
+      );
+      const todayPurchases = (Array.isArray(data.purchases) ? data.purchases : []).filter(p =>
+        String(p.tanggal || "").slice(0, 10) === targetDate
+      );
+
+      function extractGasLabel(outStr, inStr) {
+        const raw = (outStr && outStr !== "-") ? String(outStr) : String(inStr || "");
+        if (!raw || raw === "-") return "-";
+        if (raw.startsWith("LPG 50 kg")) return "LPG 50 kg";
+        const matches = [...raw.matchAll(/\(([^()]+(?:\([^()]*\))?[^()]*)\)/g)].map(m => m[1].trim());
+        const unique = Array.from(new Set(matches.filter(Boolean)));
+        return unique.length ? unique.join(", ") : "-";
+      }
+
+      // 1. Ringkasan Penjualan / Pengiriman Hari Ini (tanpa baris total)
+      const salesLines = todaySales.length
+        ? todaySales.map((s, idx) => {
+            const gasLabel = extractGasLabel(s.tabung_keluar_isian, s.tabung_masuk_kosongan);
+            return `${idx + 1}. *${s.nama_relasi}* *${gasLabel}* *${s.qty_keluar || 0}* - Kosongan: *${s.qty_masuk || 0}*`;
+          }).join("\n")
+        : "- Belum ada transaksi penjualan selesai hari ini";
+
+      // 2. Ringkasan Pembelian / Refill Hari Ini
+      const purchaseLines = todayPurchases.length
+        ? todayPurchases.map((p, idx) => {
+            return `${idx + 1}. *${p.supplier_stasiun}* *${p.jenis_gas || "-"}* *${p.qty_tabung || 0}* (${p.jenis_transaksi || "-"})`;
+          }).join("\n")
+        : "- Belum ada transaksi pembelian/refill hari ini";
+
+      // Posisi Stok Akhir LPG 50 kg di Gudang
+      const stLpg = lpgData.stock || {};
+      const lpgFilled = Number(stLpg.gudang_isian) || 0;
+      const lpgEmpty = Number(stLpg.gudang_kosong) || 0;
+
+      const report = [
+        `*LAPORAN HARIAN OPERASIONAL TABUNG*`,
+        `*PT ENERGI INDOGAS NUSANTARA*`,
+        `Tanggal: *${formatIndoDate(targetDate)}*`,
+        ``,
+        `*1. PENJUALAN / PENGIRIMAN HARI INI*`,
+        salesLines,
+        ``,
+        `*2. PEMBELIAN / REFILL HARI INI*`,
+        purchaseLines,
+        ``,
+        `*STOK AKHIR LPG 50 KG DI GUDANG: ${lpgFilled + lpgEmpty} TBG (Isian: ${lpgFilled} | Kosong: ${lpgEmpty})*`      ].join("\n");
+
+      textArea.value = report;
+    } catch (err) {
+      textArea.value = "Gagal memuat laporan harian: " + err.message;
+    }
+  }
+
+  openBtn.addEventListener("click", () => {
+    requireAuth(() => {
+      const today = getTodayIso();
+      dateInput.value = today;
+      modal.classList.add("open");
+      buildWhatsappReportText(today);
+    });
+  });
+
+  dateInput?.addEventListener("change", () => {
+    if (dateInput.value) buildWhatsappReportText(dateInput.value);
+  });
+
+  refreshTextBtn?.addEventListener("click", () => {
+    buildWhatsappReportText(dateInput.value || getTodayIso());
+  });
+
+  closeBtn?.addEventListener("click", () => modal.classList.remove("open"));
+
+  copyBtn?.addEventListener("click", async () => {
+    const txt = textArea.value;
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      showToast("Teks laporan berhasil disalin ke clipboard.");
+    } catch (e) {
+      textArea.select();
+      document.execCommand("copy");
+      showToast("Teks laporan disalin.");
+    }
+  });
+
+  shareBtn?.addEventListener("click", () => {
+    const txt = textArea.value.trim();
+    if (!txt) return;
+    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(txt)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  });
+})();
