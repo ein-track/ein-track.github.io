@@ -2376,7 +2376,7 @@ refreshData();
   openBtn?.addEventListener("click", () => {
     renderConsignTable();
     const wrap = document.getElementById("lpgConsignFormWrap");
-    if (wrap) wrap.style.display = currentUser ? "block" : "none";
+    if (wrap) wrap.style.display = isAuthorized() ? "block" : "none";
     if (form) {
       form.reset();
       document.getElementById("consignDate").value = getTodayIso();
