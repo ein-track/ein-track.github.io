@@ -618,20 +618,20 @@
           <input type="text" id="purchaseDirectClient" list="clientDatalist" placeholder="cth. PT OJI" />
         </div>
         <div class="form-group full" id="purchaseStageGroup" style="display:none;">
-          <label>Tahapan Pengiriman ke Relasi *</label>
+          <label id="purchaseStageGroupLabel">Tahapan Transaksi *</label>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-0.5">
             <label class="stage-option">
               <input type="radio" name="purchaseStageMode" value="pending" id="purchaseStagePendingRadio" checked />
               <div>
-                <strong>Tahap 1: Buat Pengiriman Pending (Saat Berangkat dari Refill)</strong>
-                <div class="tx-sub">Catat barang keluar dari stasiun refill dulu; tabung kosongan dari relasi diinput setelah serah terima</div>
+                <strong id="purchaseStagePendingTitle">Tahap 1: Buat Pending</strong>
+                <div class="tx-sub" id="purchaseStagePendingSub">Catat tahap awal dulu; bisa diselesaikan atau dibatalkan kembali ke gudang</div>
               </div>
             </label>
             <label class="stage-option">
               <input type="radio" name="purchaseStageMode" value="instant" id="purchaseStageInstantRadio" />
               <div>
-                <strong>Langsung Selesai (1 Tahap)</strong>
-                <div class="tx-sub">Gunakan jika tidak ada / sudah pasti jumlah tabung kosong yang ditarik dari relasi</div>
+                <strong id="purchaseStageInstantTitle">Langsung Selesai (1 Tahap)</strong>
+                <div class="tx-sub" id="purchaseStageInstantSub">Langsung tercatat ke log tanpa antrean pending</div>
               </div>
             </label>
           </div>
@@ -797,8 +797,9 @@
       <div class="form-group full">
         <label for="reportType">Jenis Laporan</label>
         <select id="reportType">
-          <option value="transaksi">Ringkasan Penjualan &amp; Pembelian</option>
-          <option value="stok">Ringkasan Laporan Stok Tabung</option>
+          <option value="lengkap">Laporan Lengkap (Log Transaksi &amp; Ringkasan Stok)</option>
+          <option value="transaksi">Log Transaksi Penjualan &amp; Pembelian Saja</option>
+          <option value="stok">Ringkasan Stok Tabung Saja</option>
         </select>
       </div>
       <div class="form-group">
@@ -875,9 +876,9 @@
 <!-- Modal Daftar Pengiriman Pending -->
 <div class="modal-backdrop" id="pendingListModal">
   <div class="modal modal-lg">
-    <h2>Pengiriman Berjalan (Menunggu Serah Terima)</h2>
+    <h2>Transaksi Berjalan / Pending (Pengiriman &amp; Refill)</h2>
     <p class="help-text">
-      Daftar pengiriman yang sudah berangkat dari gudang. Klik <strong>Selesaikan</strong> setelah armada tiba di lokasi relasi untuk menginput tabung kosongan yang diterima.
+      Daftar pengiriman ke relasi maupun kirim refill yang sedang berjalan. Klik <strong>Selesaikan</strong> saat selesai, atau <strong>Batalkan</strong> untuk mengembalikan stok tabung ke gudang.
     </p>
     <div id="pendingListContainer" class="pending-cards-list"></div>
     <div class="modal-footer">
@@ -963,6 +964,36 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" id="completePendingCancelBtn">Batal</button>
         <button type="submit" class="btn btn-tx-sales" id="saveCompletePendingBtn">Selesaikan &amp; Masuk Log Penjualan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Tahap 2: Selesaikan Kirim Refill (Masuk Gudang Isian) -->
+<div class="modal-backdrop z-60" id="completeRefillPendingModal">
+  <div class="modal modal-md">
+    <h2>Tahap 2: Selesaikan Pengisian / Refill</h2>
+    <div id="completeRefillPendingInfo" class="pending-info-banner"></div>
+    <div id="completeRefillPendingError" class="error-banner"></div>
+    <form id="completeRefillPendingForm">
+      <input type="hidden" id="completeRefillPendingId" />
+      <div class="form-grid mb-3">
+        <div class="form-group">
+          <label for="completeRefillPendingDate">Tanggal Terima Refill Selesai *</label>
+          <input type="date" id="completeRefillPendingDate" required />
+        </div>
+        <div class="form-group">
+          <label for="completeRefillPendingDocNo">No. PO / Surat Jalan</label>
+          <input type="text" id="completeRefillPendingDocNo" />
+        </div>
+        <div class="form-group full">
+          <label for="completeRefillPendingNotes">Catatan Penyelesaian Refill</label>
+          <input type="text" id="completeRefillPendingNotes" placeholder="cth. Selesai isi penuh, kembali ke gudang" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="completeRefillPendingCancelBtn">Batal</button>
+        <button type="submit" class="btn btn-tx-purchase" id="saveCompleteRefillPendingBtn">Selesaikan Refill (&rarr; Isian Di Gudang)</button>
       </div>
     </form>
   </div>

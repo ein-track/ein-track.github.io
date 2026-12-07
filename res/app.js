@@ -435,8 +435,13 @@ function renderView() {
     if (pendingDeliveries.length > 0) {
       pendingStrip.style.display = "flex";
       document.getElementById("pendingCountBadge").textContent = pendingDeliveries.length;
+      const refillPendCount = pendingDeliveries.filter(p => p.source_type === "refill_out").length;
+      const delivPendCount = pendingDeliveries.length - refillPendCount;
+      const parts = [];
+      if (delivPendCount > 0) parts.push(`<strong>${delivPendCount}</strong> pengiriman relasi`);
+      if (refillPendCount > 0) parts.push(`<strong>${refillPendCount}</strong> kirim refill`);
       document.getElementById("pendingSummaryText").innerHTML =
-        `Ada <strong>${pendingDeliveries.length}</strong> pengiriman berjalan menunggu konfirmasi serah terima &amp; tabung kosong di lokasi relasi.`;
+        `Ada ${parts.join(" &amp; ")} berjalan menunggu konfirmasi selesai atau pembatalan kembali ke gudang.`;
     } else {
       pendingStrip.style.display = "none";
     }
@@ -1264,11 +1269,34 @@ function syncPurchaseTypeHint() {
   document.getElementById("purchaseLpgEmptyPill").textContent = Number(lpgData.stock.gudang_kosong) || 0;
 
   const isDirect = pType === "Terima Refill Langsung Relasi";
+  const isRefillOut = pType === "Kirim Refill";
+  const hasStageChoice = isDirect || isRefillOut;
   const isAgenLoan = pType === "Pinjam Tabung dari Agen" || pType === "Kembalikan Pinjaman ke Agen";
   const stageGroup = document.getElementById("purchaseStageGroup");
   if (directGroup) directGroup.style.display = isDirect ? "flex" : "none";
-  if (stageGroup) stageGroup.style.display = isDirect ? "flex" : "none";
+  if (stageGroup) stageGroup.style.display = hasStageChoice ? "flex" : "none";
   if (condGroup) condGroup.style.display = isAgenLoan ? "flex" : "none";
+
+  if (hasStageChoice) {
+    const lbl = document.getElementById("purchaseStageGroupLabel");
+    const pTitle = document.getElementById("purchaseStagePendingTitle");
+    const pSub = document.getElementById("purchaseStagePendingSub");
+    const iTitle = document.getElementById("purchaseStageInstantTitle");
+    const iSub = document.getElementById("purchaseStageInstantSub");
+    if (isRefillOut) {
+      if (lbl) lbl.textContent = "Tahapan Pengisian / Refill *";
+      if (pTitle) pTitle.textContent = "Tahap 1: Kirim Refill Pending (Bisa Dibatalkan ke Gudang)";
+      if (pSub) pSub.textContent = "Tabung pindah ke stasiun pengisian; bisa diselesaikan saat isi penuh atau dibatalkan kembali ke gudang";
+      if (iTitle) iTitle.textContent = "Langsung Catat ke Log Pembelian (1 Tahap)";
+      if (iSub) iSub.textContent = "Langsung tercatat ke Log Pembelian tanpa antrean pending";
+    } else {
+      if (lbl) lbl.textContent = "Tahapan Pengiriman ke Relasi *";
+      if (pTitle) pTitle.textContent = "Tahap 1: Buat Pengiriman Pending (Saat Berangkat dari Refill)";
+      if (pSub) pSub.textContent = "Catat barang keluar dari stasiun refill dulu; tabung kosongan dari relasi diinput setelah serah terima";
+      if (iTitle) iTitle.textContent = "Langsung Selesai (1 Tahap)";
+      if (iSub) iSub.textContent = "Gunakan jika tidak ada / sudah pasti jumlah tabung kosong yang ditarik dari relasi";
+    }
+  }
 
   if (isAgenLoan && purchaseTxMode !== "lpg") {
     setPurchaseTxMode("lpg", true);
@@ -1311,8 +1339,11 @@ function validatePurchaseSubmitState() {
   const supplierVal = (document.getElementById("purchaseSupplier")?.value || "").trim();
   const directClientVal = (document.getElementById("purchaseDirectClient")?.value || "").trim();
   const isDirect = pType === "Terima Refill Langsung Relasi";
+  const isRefillOut = pType === "Kirim Refill";
 
-  if (isDirect && purchaseStageMode === "pending") {
+  if (isRefillOut && purchaseStageMode === "pending") {
+    saveBtn.textContent = "Simpan Kirim Refill Pending (Tahap 1)";
+  } else if (isDirect && purchaseStageMode === "pending") {
     saveBtn.textContent = "Simpan Pengiriman Pending (Tahap 1)";
   } else {
     saveBtn.textContent = "Simpan & Update Tabung";
@@ -1389,9 +1420,10 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
     return;
   }
 
+  const isRefillOutPending = pTypeVal === "Kirim Refill" && purchaseStageMode === "pending";
   const isDirectPending = pTypeVal === "Terima Refill Langsung Relasi" && purchaseStageMode === "pending";
 
-  if (isDirectPending) {
+  if (isRefillOutPending || isDirectPending) {
     if (purchaseTxMode === "lpg") {
       const qty = Math.max(0, parseInt(document.getElementById("purchaseLpgQty").value, 10) || 0);
       if (qty <= 0) {
@@ -1400,21 +1432,23 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
         return;
       }
     } else if (!purchaseItemList.length) {
-      errEl.textContent = "Tambahkan minimal 1 nomor tabung sebelum berangkat dari stasiun refill.";
+      errEl.textContent = isRefillOutPending
+        ? "Tambahkan minimal 1 nomor tabung yang dikirim ke stasiun refill."
+        : "Tambahkan minimal 1 nomor tabung sebelum berangkat dari stasiun refill.";
       errEl.style.display = "block";
       return;
     }
 
     saveBtn.disabled = true;
-    saveBtn.textContent = "Menyimpan Pengiriman Pending...";
+    saveBtn.textContent = isRefillOutPending ? "Menyimpan Kirim Refill Pending..." : "Menyimpan Pengiriman Pending...";
     try {
       const txPayload = {
         mode: purchaseTxMode,
-        source_type: "refill_direct",
+        source_type: isRefillOutPending ? "refill_out" : "refill_direct",
         supplier_stasiun: supplier,
         tanggal: document.getElementById("purchaseDate").value,
         no_sj_inv: document.getElementById("purchaseDocNo").value.trim(),
-        nama_relasi: directClient,
+        nama_relasi: isRefillOutPending ? supplier : directClient,
         catatan: document.getElementById("purchaseNotes").value.trim()
       };
       if (purchaseTxMode === "lpg") {
@@ -1440,9 +1474,13 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
 
       document.getElementById("purchaseModal").classList.remove("open");
       await refreshData();
-      showToast(`Pengiriman pending dari ${supplier} ke ${directClient} dibuat (${res.qty_keluar} tabung). Selesaikan setelah tiba di lokasi relasi.`);
+      if (isRefillOutPending) {
+        showToast(`Kirim refill pending ke ${supplier} dibuat (${res.qty_keluar} tabung). Selesaikan saat refill selesai atau batalkan untuk kembali ke gudang.`);
+      } else {
+        showToast(`Pengiriman pending dari ${supplier} ke ${directClient} dibuat (${res.qty_keluar} tabung). Selesaikan setelah tiba di lokasi relasi.`);
+      }
     } catch (err) {
-      errEl.textContent = "Gagal membuat pengiriman pending: " + err.message;
+      errEl.textContent = "Gagal membuat transaksi pending: " + err.message;
       errEl.style.display = "block";
     } finally {
       validatePurchaseSubmitState();
@@ -1922,58 +1960,120 @@ refreshData();
       const res = await fetch(`${apiUrl}${sep}resource=logs`);
       const data = await res.json();
 
-      const sales = (Array.isArray(data.sales) ? data.sales : []).filter(s => {
-        const d = String(s.tanggal || "").slice(0, 10);
-        return d >= startStr && d <= endStr;
-      });
+      const sales = (Array.isArray(data.sales) ? data.sales : [])
+        .filter(s => {
+          const d = String(s.tanggal || "").slice(0, 10);
+          return d >= startStr && d <= endStr;
+        })
+        .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.tx_id || "").localeCompare(String(b.tx_id || "")));
 
-      const purchases = (Array.isArray(data.purchases) ? data.purchases : []).filter(p => {
-        const d = String(p.tanggal || "").slice(0, 10);
-        return d >= startStr && d <= endStr;
-      });
+      const purchases = (Array.isArray(data.purchases) ? data.purchases : [])
+        .filter(p => {
+          const d = String(p.tanggal || "").slice(0, 10);
+          return d >= startStr && d <= endStr;
+        })
+        .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.tx_id || "").localeCompare(String(b.tx_id || "")));
 
-      let title = "";
-      let bodyHtml = "";
+      const fmtDate = (iso) => {
+        const clean = String(iso || "").slice(0, 10);
+        return clean.includes("-") ? clean.split("-").reverse().join("/") : (clean || "-");
+      };
 
-      if (type === "transaksi") {
-        title = "RINGKASAN LAPORAN PENJUALAN & PEMBELIAN";
+      // Bagian 1: Log Transaksi (Penjualan & Pembelian/Refill)
+      const buildTransactionLogHtml = () => {
         const totalKeluar = sales.reduce((sum, s) => sum + (Number(s.qty_keluar) || 0), 0);
         const totalMasuk = sales.reduce((sum, s) => sum + (Number(s.qty_masuk) || 0), 0);
+        const totalPurchaseQty = purchases.reduce((sum, p) => sum + (Number(p.qty_tabung) || 0), 0);
 
-        const purchaseByType = {};
-        purchases.forEach(p => {
-          const jt = p.jenis_transaksi || "Lainnya";
-          purchaseByType[jt] = (purchaseByType[jt] || 0) + (Number(p.qty_tabung) || 0);
-        });
-
-        const purchaseRows = Object.keys(purchaseByType).length
-          ? Object.entries(purchaseByType).map(([k, v]) => `
-              <tr><td>${esc(k)}</td><td class="right"><strong>${v} Tabung</strong></td></tr>
+        const salesRowsHtml = sales.length
+          ? sales.map((s, idx) => `
+              <tr>
+                <td class="center">${idx + 1}</td>
+                <td style="white-space:nowrap;">${esc(fmtDate(s.tanggal))}</td>
+                <td><strong>${esc(s.no_sj_inv || s.tx_id || "-")}</strong></td>
+                <td><strong>${esc(s.nama_relasi || "-")}</strong></td>
+                <td>${esc(s.tabung_keluar_isian || "-")}</td>
+                <td class="right"><strong>${Number(s.qty_keluar) || 0}</strong></td>
+                <td>${esc(s.tabung_masuk_kosongan || "-")}</td>
+                <td class="right"><strong>${Number(s.qty_masuk) || 0}</strong></td>
+                <td>${esc(s.catatan || "-")}</td>
+              </tr>
             `).join("")
-          : `<tr><td colspan="2" class="center">Tidak ada transaksi pembelian/refill pada periode ini.</td></tr>`;
+          : `<tr><td colspan="9" class="center">Tidak ada log penjualan pada periode ini.</td></tr>`;
 
-        bodyHtml = `
-          <h4>A. Ringkasan Penjualan / Pengiriman (${sales.length} Surat Jalan)</h4>
+        const purchaseRowsHtml = purchases.length
+          ? purchases.map((p, idx) => `
+              <tr>
+                <td class="center">${idx + 1}</td>
+                <td style="white-space:nowrap;">${esc(fmtDate(p.tanggal))}</td>
+                <td><strong>${esc(p.no_po_sj || p.tx_id || "-")}</strong></td>
+                <td>${esc(p.jenis_transaksi || "-")}</td>
+                <td><strong>${esc(p.supplier_stasiun || "-")}</strong></td>
+                <td>${esc(p.daftar_tabung || "-")}</td>
+                <td class="right"><strong>${Number(p.qty_tabung) || 0}</strong></td>
+                <td>${esc(p.catatan || "-")}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="8" class="center">Tidak ada log pembelian/pengisian pada periode ini.</td></tr>`;
+
+        return `
+          <div class="section-banner">I. LOG TRANSAKSI PENJUALAN &amp; PEMBELIAN</div>
+
+          <h4 style="margin-bottom:4px;">1A. Log Transaksi Penjualan / Pengiriman (${sales.length} Transaksi)</h4>
           <table>
             <thead>
-              <tr><th>Keterangan Mutasi</th><th class="right">Total Kuantitas</th></tr>
+              <tr>
+                <th style="width:28px;" class="center">No</th>
+                <th style="width:74px;">Tanggal</th>
+                <th style="width:105px;">No. SJ / Inv</th>
+                <th>Relasi</th>
+                <th>Tabung Keluar (Isian)</th>
+                <th style="width:48px;" class="right">Keluar</th>
+                <th>Tabung Masuk (Kosongan)</th>
+                <th style="width:48px;" class="right">Masuk</th>
+                <th>Catatan</th>
+              </tr>
             </thead>
-            <tbody>
-              <tr><td>Tabung Isian Keluar ke Relasi</td><td class="right"><strong>${totalKeluar} Tabung</strong></td></tr>
-              <tr><td>Tabung Kosongan Masuk (Tukar Tabung)</td><td class="right"><strong>${totalMasuk} Tabung</strong></td></tr>
-            </tbody>
+            <tbody>${salesRowsHtml}</tbody>
+            <tfoot>
+              <tr>
+                <th colspan="5" class="right">TOTAL PENJUALAN / PENGIRIMAN</th>
+                <th class="right">${totalKeluar}</th>
+                <th class="right">TOTAL MASUK</th>
+                <th class="right">${totalMasuk}</th>
+                <th></th>
+              </tr>
+            </tfoot>
           </table>
 
-          <h4 style="margin-top:20px;">B. Ringkasan Pembelian &amp; Pengisian (${purchases.length} Transaksi)</h4>
+          <h4 style="margin-top:18px;margin-bottom:4px;">1B. Log Transaksi Pembelian &amp; Pengisian (${purchases.length} Transaksi)</h4>
           <table>
             <thead>
-              <tr><th>Jenis Transaksi</th><th class="right">Total Kuantitas</th></tr>
+              <tr>
+                <th style="width:28px;" class="center">No</th>
+                <th style="width:74px;">Tanggal</th>
+                <th style="width:105px;">No. PO / SJ</th>
+                <th style="width:125px;">Jenis Transaksi</th>
+                <th>Supplier / Stasiun</th>
+                <th>Daftar Tabung</th>
+                <th style="width:48px;" class="right">Qty</th>
+                <th>Catatan</th>
+              </tr>
             </thead>
-            <tbody>${purchaseRows}</tbody>
+            <tbody>${purchaseRowsHtml}</tbody>
+            <tfoot>
+              <tr>
+                <th colspan="6" class="right">TOTAL PEMBELIAN &amp; PENGISIAN</th>
+                <th class="right">${totalPurchaseQty}</th>
+                <th></th>
+              </tr>
+            </tfoot>
           </table>
         `;
-      } else {
-        title = "RINGKASAN LAPORAN STOK TABUNG";
+      };
+
+      // Bagian 2: Ringkasan Stok Tabung
+      const buildStockSummaryHtml = (sectionPrefix) => {
         const buildStockTableHtml = (cylList, emptyMsg) => {
           const byGas = {};
           cylList.forEach(c => {
@@ -2016,7 +2116,7 @@ refreshData();
             <table>
               <thead>
                 <tr>
-                  <th style="width:36px;">No</th>
+                  <th style="width:32px;" class="center">No</th>
                   <th>Jenis Gas</th>
                   <th class="right">Gudang (Isian)</th>
                   <th class="right">Gudang (Kosong)</th>
@@ -2042,20 +2142,25 @@ refreshData();
 
         const asetCyls = allCylinders.filter(c => normalizeOwnership(c.ownership) === "ASET");
         const relasiCyls = allCylinders.filter(c => normalizeOwnership(c.ownership) === "MILIK RELASI");
+        const lpgFilled = Number(lpgData.stock.gudang_isian) || 0;
+        const lpgEmpty = Number(lpgData.stock.gudang_kosong) || 0;
+        const lpgLoan = Number(lpgData.stock.dipinjam_relasi) || 0;
+        const lpgConsign = Number(lpgData.stock.titipan_pinjam_luar) || 0;
+        const lpgNet = Math.max(0, (lpgFilled + lpgEmpty + lpgLoan) - lpgConsign);
 
-        bodyHtml = `
-          <p style="font-size:12px;">
-            Aktivitas periode filter: <strong>${sales.length} Penjualan</strong> &bull; <strong>${purchases.length} Pembelian/Refill</strong>
-            &nbsp;|&nbsp; Total Terdaftar: <strong>${allCylinders.length} Tabung</strong> (${asetCyls.length} Aset &bull; ${relasiCyls.length} Milik Relasi)
+        return `
+          <div class="section-banner" style="margin-top:24px;">${sectionPrefix}. RINGKASAN STOK TABUNG TERKINI</div>
+          <p style="font-size:11px;margin:4px 0 10px;">
+            Total Tabung Bernomor Seri Terdaftar: <strong>${allCylinders.length} Tabung</strong> (${asetCyls.length} Aset Perusahaan &bull; ${relasiCyls.length} Milik Relasi)
           </p>
 
-          <h4 style="margin-bottom:4px;">A. Stok Tabung ASET Perusahaan (${asetCyls.length} Tabung)</h4>
+          <h4 style="margin-bottom:4px;">${sectionPrefix === "II" ? "2A" : "A"}. Stok Tabung ASET Perusahaan (${asetCyls.length} Tabung)</h4>
           ${buildStockTableHtml(asetCyls, "Belum ada data tabung ASET perusahaan.")}
 
-          <h4 style="margin-top:20px;margin-bottom:4px;">B. Stok Tabung MILIK RELASI (${relasiCyls.length} Tabung)</h4>
+          <h4 style="margin-top:16px;margin-bottom:4px;">${sectionPrefix === "II" ? "2B" : "B"}. Stok Tabung MILIK RELASI (${relasiCyls.length} Tabung)</h4>
           ${buildStockTableHtml(relasiCyls, "Belum ada data tabung MILIK RELASI.")}
 
-          <h4 style="margin-top:20px;margin-bottom:4px;">C. Stok Tabung LPG 50 kg (Berbasis Kuantitas)</h4>
+          <h4 style="margin-top:16px;margin-bottom:4px;">${sectionPrefix === "II" ? "2C" : "C"}. Stok Tabung LPG 50 kg (Berbasis Kuantitas)</h4>
           <table>
             <thead>
               <tr>
@@ -2070,19 +2175,32 @@ refreshData();
             <tbody>
               <tr>
                 <td><strong>LPG 50 kg</strong></td>
-                <td class="right">${Number(lpgData.stock.gudang_isian) || 0}</td>
-                <td class="right">${Number(lpgData.stock.gudang_kosong) || 0}</td>
-                <td class="right">${Number(lpgData.stock.dipinjam_relasi) || 0}</td>
-                <td class="right">${Number(lpgData.stock.titipan_pinjam_luar) || 0}</td>
-                <td class="right"><strong>${Math.max(0, ((Number(lpgData.stock.gudang_isian) || 0) + (Number(lpgData.stock.gudang_kosong) || 0) + (Number(lpgData.stock.dipinjam_relasi) || 0)) - (Number(lpgData.stock.titipan_pinjam_luar) || 0))}</strong></td>
+                <td class="right">${lpgFilled}</td>
+                <td class="right">${lpgEmpty}</td>
+                <td class="right">${lpgLoan}</td>
+                <td class="right">${lpgConsign}</td>
+                <td class="right"><strong>${lpgNet}</strong></td>
               </tr>
             </tbody>
           </table>
         `;
+      };
+
+      let title = "";
+      let bodyHtml = "";
+
+      if (type === "transaksi") {
+        title = "LAPORAN LOG TRANSAKSI PENJUALAN & PEMBELIAN";
+        bodyHtml = buildTransactionLogHtml();
+      } else if (type === "stok") {
+        title = "RINGKASAN LAPORAN STOK TABUNG";
+        bodyHtml = buildStockSummaryHtml("I");
+      } else {
+        title = "LAPORAN LOG TRANSAKSI & RINGKASAN STOK TABUNG";
+        bodyHtml = buildTransactionLogHtml() + buildStockSummaryHtml("II");
       }
 
-      const fmtDate = (iso) => iso.split("-").reverse().join("/");
-      const printWin = window.open("", "_blank", "width=900,height=700");
+      const printWin = window.open("", "_blank", "width=1024,height=760");
       printWin.document.write(`
         <!DOCTYPE html>
         <html lang="id">
@@ -2090,22 +2208,33 @@ refreshData();
           <meta charset="UTF-8" />
           <title>${title}</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #111; margin: 24px; font-size: 13px; }
-            .kop { border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 16px; }
-            .kop h1 { margin: 0; font-size: 18px; }
-            .kop p { margin: 2px 0 0; font-size: 12px; color: #444; }
-            .title { text-align: center; font-size: 15px; font-weight: bold; text-decoration: underline; margin-bottom: 4px; }
-            .period { text-align: center; font-size: 12px; margin-bottom: 18px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-            th, td { border: 1px solid #333; padding: 7px 10px; }
-            th { background: #f1f5f9; }
+            body { font-family: Arial, sans-serif; color: #111; margin: 20px; font-size: 11.5px; }
+            .kop { border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+            .kop h1 { margin: 0; font-size: 17px; }
+            .kop p { margin: 2px 0 0; font-size: 11.5px; color: #444; }
+            .title { text-align: center; font-size: 14.5px; font-weight: bold; text-decoration: underline; margin-bottom: 4px; }
+            .period { text-align: center; font-size: 11.5px; margin-bottom: 16px; }
+            .section-banner { background: #0f172a; color: #fff; font-weight: bold; font-size: 12px; padding: 6px 10px; letter-spacing: 0.3px; margin-bottom: 10px; }
+            h4 { margin: 10px 0 4px; font-size: 12px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 4px; page-break-inside: auto; }
+            tr { page-break-inside: avoid; page-break-after: auto; }
+            thead { display: table-header-group; }
+            tfoot { display: table-footer-group; }
+            th, td { border: 1px solid #333; padding: 5px 7px; vertical-align: top; }
+            th { background: #f1f5f9; font-size: 11px; }
+            tfoot th { background: #e2e8f0; }
             .center { text-align: center; }
             .right { text-align: right; }
-            .signs { margin-top: 42px; display: flex; justify-content: space-between; }
+            .signs { margin-top: 38px; display: flex; justify-content: space-between; page-break-inside: avoid; }
             .sign-box { width: 220px; text-align: center; }
-            .sign-gap { height: 68px; }
+            .sign-gap { height: 64px; }
             .sign-line { border-bottom: 1px solid #0f172a; width: 100%; height: 1px; margin: 0 auto; }
-            @media print { @page { size: A4 portrait; margin: 15mm; } body { margin: 0; } }
+            @media print {
+              @page { size: A4 portrait; margin: 12mm; }
+              body { margin: 0; }
+              .section-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              th, tfoot th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            }
           </style>
         </head>
         <body>
@@ -2114,7 +2243,7 @@ refreshData();
             <p>Laporan Operasional &amp; Manajemen Aset Tabung Gas Industri</p>
           </div>
           <div class="title">${title}</div>
-          <div class="period">Periode: <strong>${fmtDate(startStr)}</strong> s/d <strong>${fmtDate(endStr)}</strong></div>
+          <div class="period">Periode Transaksi: <strong>${fmtDate(startStr)}</strong> s/d <strong>${fmtDate(endStr)}</strong></div>
           ${bodyHtml}
           <div class="signs">
             <div class="sign-box"><div>Dibuat Oleh,</div><div class="sign-gap"></div><div class="sign-line"></div></div>
@@ -2253,27 +2382,106 @@ refreshData();
     }
   }
 
+  const refillCompModal = document.getElementById("completeRefillPendingModal");
+  const refillCompForm = document.getElementById("completeRefillPendingForm");
+  const refillCompCancelBtn = document.getElementById("completeRefillPendingCancelBtn");
+
+  function openCompleteRefillModal(pendingId) {
+    const task = pendingDeliveries.find(p => p.pending_id === pendingId);
+    if (!task) return;
+    const isLpg = task.mode === "lpg";
+    document.getElementById("completeRefillPendingId").value = task.pending_id;
+    document.getElementById("completeRefillPendingDate").value = getTodayIso();
+    document.getElementById("completeRefillPendingDocNo").value = task.no_sj_inv || "";
+    document.getElementById("completeRefillPendingNotes").value = "";
+    document.getElementById("completeRefillPendingError").style.display = "none";
+
+    const detailOut = isLpg
+      ? `LPG 50 kg sebanyak <strong>${task.qty_keluar} tabung</strong>`
+      : `${task.qty_keluar} tabung (${(task.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")})`;
+
+    document.getElementById("completeRefillPendingInfo").innerHTML =
+      `<strong>Stasiun Pengisian:</strong> ${esc(task.supplier_stasiun || task.nama_relasi)} &bull; <strong>ID:</strong> ${esc(task.pending_id)}<br/>` +
+      `<strong>Tabung Dikirim Refill (Tahap 1):</strong> ${detailOut}`;
+
+    refillCompModal?.classList.add("open");
+  }
+
+  refillCompCancelBtn?.addEventListener("click", () => refillCompModal?.classList.remove("open"));
+
+  refillCompForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById("completeRefillPendingError");
+    const saveBtn = document.getElementById("saveCompleteRefillPendingBtn");
+    errEl.style.display = "none";
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyelesaikan Refill...";
+    try {
+      const res = await postToSheet({
+        action: "complete_pending_delivery",
+        pending_id: document.getElementById("completeRefillPendingId").value,
+        tanggal: document.getElementById("completeRefillPendingDate").value,
+        no_sj_inv: document.getElementById("completeRefillPendingDocNo").value.trim(),
+        catatan: document.getElementById("completeRefillPendingNotes").value.trim()
+      });
+
+      if (res.unauthorized) { signOutSession(); return; }
+      if (res.error) {
+        errEl.textContent = res.error;
+        errEl.style.display = "block";
+        return;
+      }
+
+      refillCompModal?.classList.remove("open");
+      await refreshData();
+      renderPendingCards();
+      if (!pendingDeliveries.length) listModal.classList.remove("open");
+      showToast(`Pengisian/refill selesai (${res.qty_keluar} tabung isian masuk gudang) & tercatat di Log Pembelian.`);
+    } catch (err) {
+      errEl.textContent = "Gagal menyelesaikan refill: " + err.message;
+      errEl.style.display = "block";
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Selesaikan Refill (→ Isian Di Gudang)";
+    }
+  });
+
   function renderPendingCards() {
     if (!pendingDeliveries.length) {
-      listContainer.innerHTML = `<div class="history-empty">Tidak ada pengiriman berjalan (pending) saat ini.</div>`;
+      listContainer.innerHTML = `<div class="history-empty">Tidak ada transaksi berjalan (pending) saat ini.</div>`;
       return;
     }
     listContainer.innerHTML = pendingDeliveries.map(p => {
       const isLpg = p.mode === "lpg";
+      const isRefillOut = p.source_type === "refill_out";
       const itemsText = isLpg
-        ? `<strong>LPG 50 kg:</strong> ${esc(p.qty_keluar)} tabung isian keluar`
+        ? `<strong>LPG 50 kg:</strong> ${esc(p.qty_keluar)} tabung ${isRefillOut ? "dikirim refill" : "isian keluar"}`
         : `<strong>${esc(p.qty_keluar)} Tabung:</strong> ${(p.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")}`;
+
+      const badgeHtml = isRefillOut
+        ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Kirim Refill Pending</span>`
+        : (p.source_type === "refill_direct"
+            ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Langsung dari Refill${p.supplier_stasiun ? `: ${esc(p.supplier_stasiun)}` : ""}</span>`
+            : "");
+
+      const completeBtnHtml = isRefillOut
+        ? `<button type="button" class="btn btn-tx-purchase btn-sm" data-complete-refill-pending="${esc(p.pending_id)}">Selesaikan Refill</button>`
+        : `<button type="button" class="btn btn-tx-sales btn-sm" data-complete-pending="${esc(p.pending_id)}">Selesaikan</button>`;
+
+      const cancelLabel = isRefillOut ? "Batal & Kembali ke Gudang" : "Batalkan";
+
       return `
         <div class="pending-card">
           <div class="pending-card-info">
-            <div class="pending-card-title">${esc(p.nama_relasi)} ${p.source_type === "refill_direct" ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Langsung dari Refill${p.supplier_stasiun ? `: ${esc(p.supplier_stasiun)}` : ""}</span>` : ""} ${p.no_sj_inv ? `• <span style="color:#2563eb;">${esc(p.no_sj_inv)}</span>` : ""}</div>
-            <div class="pending-card-meta">Tgl Berangkat: ${esc(p.tanggal)} • Dibuat oleh ${esc(p.dibuat_oleh || "-")} (${esc(p.waktu_buat || "")})</div>
+            <div class="pending-card-title">${esc(isRefillOut ? (p.supplier_stasiun || p.nama_relasi) : p.nama_relasi)} ${badgeHtml} ${p.no_sj_inv ? `• <span style="color:#2563eb;">${esc(p.no_sj_inv)}</span>` : ""}</div>
+            <div class="pending-card-meta">Tgl Kirim: ${esc(p.tanggal)} • Dibuat oleh ${esc(p.dibuat_oleh || "-")} (${esc(p.waktu_buat || "")})</div>
             <div class="pending-card-items">${itemsText}</div>
             ${p.catatan ? `<div class="note-subtext" style="margin-top:4px;">Catatan: ${esc(p.catatan)}</div>` : ""}
           </div>
           <div class="pending-card-actions">
-            <button type="button" class="btn btn-tx-sales btn-sm" data-complete-pending="${esc(p.pending_id)}">Selesaikan</button>
-            <button type="button" class="btn btn-outline btn-sm" data-cancel-pending="${esc(p.pending_id)}">Batalkan</button>
+            ${completeBtnHtml}
+            <button type="button" class="btn btn-outline btn-sm" data-cancel-pending="${esc(p.pending_id)}">${cancelLabel}</button>
           </div>
         </div>
       `;
@@ -2345,6 +2553,11 @@ refreshData();
   });
 
   listContainer?.addEventListener("click", async (e) => {
+    const compRefillId = e.target.getAttribute("data-complete-refill-pending");
+    if (compRefillId) {
+      requireAuth(() => openCompleteRefillModal(compRefillId));
+      return;
+    }
     const compId = e.target.getAttribute("data-complete-pending");
     if (compId) {
       requireAuth(() => openCompleteModal(compId));
