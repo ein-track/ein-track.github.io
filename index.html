@@ -3,124 +3,217 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EIN Cikarang</title>
+  <title>EIN Cikarang — Cylinder Tracking System</title>
   <link rel="icon" type="image/png" href="./res/ein_logo.png" />
   <link rel="apple-touch-icon" href="./res/ein_logo.png" />
   <link rel="stylesheet" href="./res/styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
-<body class="m-0 bg-slate-100 text-slate-900 font-sans antialiased">
+<body class="m-0 bg-slate-50 text-slate-900 antialiased">
 
-<header class="bg-slate-900 text-white px-4 py-3.5 md:px-6 md:py-4 flex justify-between items-center flex-wrap gap-3.5">
-  <div class="flex items-center gap-3.5">
-    <img src="./res/ein_logo.png" alt="Energi Indogas Nusantara Logo" class="h-9.5 md:h-11 w-auto object-contain shrink-0 transition-transform duration-300 hover:scale-105" />
-    <div>
-      <h1 class="m-0 text-base md:text-lg font-bold tracking-tight">Energi Indogas Nusantara</h1>
-      <div class="flex items-center gap-2 mt-1 flex-wrap">
-        <span class="text-xs md:text-sm text-slate-400">Lacak tabung berdasarkan nomor tabung</span>
-        <span id="syncPill" class="pill sync-cloud">Data Tersinkronisasi</span>
-        <span id="authPill" class="pill auth-locked">Mode Lihat Saja</span>
+<!-- Modern Gradient Navbar with Glass Status Badges -->
+<header class="sticky top-0 z-30 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-900/95 backdrop-blur-md text-white border-b border-white/10 shadow-lg shadow-slate-950/10">
+  <div class="max-w-7xl mx-auto px-4 py-3.5 md:px-6 md:py-4 flex justify-between items-center flex-wrap gap-3.5">
+    <div class="flex items-center gap-3.5">
+      <div class="p-1.5 rounded-2xl bg-white/10 border border-white/15 shadow-inner backdrop-blur-xs">
+        <img src="./res/ein_logo.png" alt="Energi Indogas Nusantara Logo" class="h-8.5 md:h-10 w-auto object-contain shrink-0 transition-transform duration-300 hover:scale-105" />
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="m-0 text-base md:text-lg font-extrabold tracking-tight bg-gradient-to-r from-white to-slate-300 bg-clip-text text-transparent">Energi Indogas Nusantara</h1>
+        </div>
+        <div class="flex items-center gap-2 mt-1 flex-wrap">
+          <span class="text-xs text-slate-400 inline-flex items-center gap-1">
+            <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M8 6h8"/><rect x="7" y="6" width="10" height="15" rx="3"/><path d="M7 11h10"/></svg>
+            Sistem Pelacakan Tabung Gas
+          </span>
+          <span id="syncPill" class="pill sync-cloud">Data Tersinkronisasi</span>
+          <span id="authPill" class="pill auth-locked">Mode Lihat Saja</span>
+        </div>
       </div>
     </div>
-  </div>
-  <div class="w-full md:w-auto flex gap-2 flex-wrap items-center">
-    <button id="authToggleBtn" class="btn btn-success flex-1 md:flex-initial text-xs md:text-sm px-2.5 md:px-3.5" type="button">Masuk dengan Google</button>
-    <button id="refreshBtn" class="btn btn-dark-outline flex-1 md:flex-initial text-xs md:text-sm px-2.5 md:px-3.5" type="button">Segarkan</button>
-    <button id="exportBtn" class="btn btn-dark-outline flex-1 md:flex-initial text-xs md:text-sm px-2.5 md:px-3.5" type="button">Ekspor CSV</button>
+
+    <div class="w-full md:w-auto flex gap-2 flex-wrap items-center">
+      <button id="authToggleBtn" class="btn btn-success flex-1 md:flex-initial text-xs md:text-sm px-3 md:px-4" type="button">Masuk dengan Google</button>
+      <button id="refreshBtn" class="btn btn-dark-outline flex-1 md:flex-initial text-xs md:text-sm px-3 md:px-3.5" type="button">Segarkan</button>
+      <button id="exportBtn" class="btn btn-dark-outline flex-1 md:flex-initial text-xs md:text-sm px-3 md:px-3.5" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Ekspor CSV</span>
+      </button>
+    </div>
   </div>
 </header>
 
-<main class="max-w-7xl mx-auto my-5 px-4 pb-8">
+<main class="max-w-7xl mx-auto my-6 px-4 md:px-6 pb-12">
+  <!-- Read-Only Notice Banner -->
   <div id="readonlyBanner" class="readonly-banner">
-    <span>
-      <strong>Mode Lihat Saja:</strong> Siapa saja dapat mencari dan melihat lokasi tabung. Staf berwenang harus masuk dengan Akun Google terdaftar untuk mencatat penjualan, pembelian, atau mengedit data.
-    </span>
-    <button id="bannerUnlockBtn" class="btn btn-primary btn-sm" type="button">Masuk untuk Mengedit</button>
+    <div class="flex items-center gap-3 flex-1 min-w-[240px]">
+      <div class="w-9 h-9 rounded-xl bg-blue-600/10 text-blue-600 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <span>
+        <strong>Mode Lihat Saja:</strong> Siapa saja dapat mencari dan melihat lokasi tabung. Staf berwenang harus masuk dengan Akun Google terdaftar untuk mencatat penjualan, pembelian, atau mengedit data.
+      </span>
+    </div>
+    <button id="bannerUnlockBtn" class="btn btn-primary btn-sm" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+      <span>Masuk untuk Mengedit</span>
+    </button>
   </div>
 
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3 mb-4">
-    <div class="stat-card">
-      <div class="label">Total Tabung</div>
-      <div class="value" id="statTotal">0</div>
+  <!-- 4 KPI Summary Cards with Accent Icon Badges -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-5">
+    <div class="stat-card group">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="label">Total Tabung</div>
+          <div class="value" id="statTotal">0</div>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:bg-slate-900 group-hover:text-white">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        </div>
+      </div>
+      <div class="mt-2 text-[11px] font-medium text-slate-400">Seluruh tabung terdaftar</div>
     </div>
-    <div class="stat-card">
-      <div class="label">Di Gudang</div>
-      <div class="value" id="statWarehouse">0</div>
+
+    <div class="stat-card group">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="label text-emerald-700/80">Di Gudang</div>
+          <div class="value text-emerald-950" id="statWarehouse">0</div>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/70 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:bg-emerald-600 group-hover:text-white">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/><path d="M9 18v.01"/></svg>
+        </div>
+      </div>
+      <div class="mt-2 text-[11px] font-medium text-emerald-600/80">Stok tersedia di area gudang</div>
     </div>
-    <div class="stat-card">
-      <div class="label">Di Relasi</div>
-      <div class="value" id="statClients">0</div>
+
+    <div class="stat-card group">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="label text-blue-700/80">Di Relasi</div>
+          <div class="value text-blue-950" id="statClients">0</div>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/70 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:bg-blue-600 group-hover:text-white">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        </div>
+      </div>
+      <div class="mt-2 text-[11px] font-medium text-blue-600/80">Berada di lokasi pelanggan</div>
     </div>
-    <div class="stat-card">
-      <div class="label">Di Pengisian</div>
-      <div class="value" id="statRefill">0</div>
+
+    <div class="stat-card group">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="label text-amber-700/80">Di Pengisian</div>
+          <div class="value text-amber-950" id="statRefill">0</div>
+        </div>
+        <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/70 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-white">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M8 6h8"/><rect x="7" y="6" width="10" height="15" rx="3"/><path d="M12 11v5"/><path d="M9.5 13.5h5"/></svg>
+        </div>
+      </div>
+      <div class="mt-2 text-[11px] font-medium text-amber-600/80">Proses refill / stasiun</div>
     </div>
   </div>
 
-  <!-- Ringkasan Stok LPG 50 kg (Berbasis Kuantitas) -->
-  <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 md:px-3.5 md:py-3 mb-3.5 flex justify-between items-center flex-wrap gap-2.5" id="lpgSummaryStrip" style="transition: all 0.2s ease;">
-    <div class="w-full md:w-auto flex flex-col md:flex-row items-start md:items-center flex-wrap gap-2 md:gap-2.5">
-      <div class="flex items-center">
-        <span class="bg-amber-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full tracking-wide whitespace-nowrap">LPG 50 kg</span>
+  <!-- Ringkasan Stok LPG 50 kg (Elevated Warm Card) -->
+  <div class="bg-gradient-to-r from-amber-50 via-orange-50/70 to-amber-50/90 border border-amber-200/90 rounded-2xl p-3.5 md:px-4.5 md:py-3.5 mb-4 flex justify-between items-center flex-wrap gap-3 shadow-2xs" id="lpgSummaryStrip">
+    <div class="w-full lg:w-auto flex flex-col md:flex-row items-start md:items-center flex-wrap gap-2.5 md:gap-3">
+      <div class="flex items-center gap-2">
+        <span class="bg-gradient-to-r from-amber-600 to-orange-600 text-white text-xs font-bold px-3 py-1 rounded-full tracking-wide whitespace-nowrap inline-flex items-center gap-1.5 shadow-2xs">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+          LPG 50 kg
+        </span>
       </div>
-      <div class="w-full md:w-auto grid grid-cols-2 md:flex items-center flex-wrap gap-x-2.5 gap-y-1.5 text-xs md:text-sm text-amber-900">
-        <span class="bg-white/75 md:bg-transparent border border-amber-200 md:border-0 rounded-md px-2 py-1 md:p-0 md:whitespace-nowrap">Gudang Isian: <strong id="lpgStatFilled" class="text-amber-950">0</strong></span>
-        <span class="hidden md:inline text-amber-600">&bull;</span>
-        <span class="bg-white/75 md:bg-transparent border border-amber-200 md:border-0 rounded-md px-2 py-1 md:p-0 md:whitespace-nowrap">Gudang Kosong: <strong id="lpgStatEmpty" class="text-amber-950">0</strong></span>
-        <span class="hidden md:inline text-amber-600">&bull;</span>
-        <span class="bg-white/75 md:bg-transparent border border-amber-200 md:border-0 rounded-md px-2 py-1 md:p-0 md:whitespace-nowrap">Dipinjam Relasi: <strong id="lpgStatLoan" class="text-amber-950">0</strong></span>
-        <span class="hidden md:inline text-amber-600">&bull;</span>
-        <span class="bg-white/75 md:bg-transparent border border-amber-200 md:border-0 rounded-md px-2 py-1 md:p-0 md:whitespace-nowrap">Pinjam Agen / Titipan: <strong id="lpgStatConsign" class="text-amber-950">0</strong></span>
-        <span class="hidden md:inline text-amber-600">&bull;</span>
-        <span class="bg-white/75 md:bg-transparent border border-amber-200 md:border-0 rounded-md px-2 py-1 md:p-0 md:whitespace-nowrap">Aset Bersih: <strong id="lpgStatTotal" class="text-amber-950">0</strong></span>
+      <div class="w-full md:w-auto grid grid-cols-2 sm:grid-cols-3 md:flex items-center flex-wrap gap-2 text-xs md:text-[13px] text-amber-950">
+        <span class="bg-white/90 border border-amber-200/80 rounded-xl px-2.5 py-1.5 md:py-1 shadow-2xs whitespace-nowrap">Gudang Isian: <strong id="lpgStatFilled" class="text-emerald-700 font-extrabold">0</strong></span>
+        <span class="bg-white/90 border border-amber-200/80 rounded-xl px-2.5 py-1.5 md:py-1 shadow-2xs whitespace-nowrap">Gudang Kosong: <strong id="lpgStatEmpty" class="text-rose-700 font-extrabold">0</strong></span>
+        <span class="bg-white/90 border border-amber-200/80 rounded-xl px-2.5 py-1.5 md:py-1 shadow-2xs whitespace-nowrap">Dipinjam Relasi: <strong id="lpgStatLoan" class="text-blue-700 font-extrabold">0</strong></span>
+        <span class="bg-white/90 border border-amber-200/80 rounded-xl px-2.5 py-1.5 md:py-1 shadow-2xs whitespace-nowrap">Pinjam Agen / Titipan: <strong id="lpgStatConsign" class="text-amber-800 font-extrabold">0</strong></span>
+        <span class="bg-amber-600/10 border border-amber-300/90 rounded-xl px-2.5 py-1.5 md:py-1 whitespace-nowrap col-span-2 sm:col-span-1">Aset Bersih: <strong id="lpgStatTotal" class="text-amber-950 font-extrabold">0</strong></span>
       </div>
     </div>
-    <div class="w-full md:w-auto grid grid-cols-2 md:flex gap-2 flex-wrap items-center">
-      <button type="button" id="lpgLoansBtn" class="btn btn-outline btn-sm w-full md:w-auto text-center leading-tight"><span>Pinjaman Relasi (<strong id="lpgLoanClientCount">0</strong>)</span></button>
-      <button type="button" id="lpgConsignBtn" class="btn btn-outline btn-sm w-full md:w-auto text-center leading-tight"><span>Pinjam Agen / Titipan (<strong id="lpgConsignCount">0</strong>)</span></button>
-      <button type="button" id="lpgAdjustBtn" class="btn btn-outline btn-sm auth-only col-span-full md:col-span-1 w-full md:w-auto text-center leading-tight" style="display:none;"><span>Atur Stok Awal</span></button>
+    <div class="w-full lg:w-auto grid grid-cols-2 md:flex gap-2 flex-wrap items-center">
+      <button type="button" id="lpgLoansBtn" class="btn btn-outline btn-sm w-full md:w-auto text-center leading-tight">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Pinjaman Relasi (<strong id="lpgLoanClientCount">0</strong>)</span>
+      </button>
+      <button type="button" id="lpgConsignBtn" class="btn btn-outline btn-sm w-full md:w-auto text-center leading-tight">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        <span>Pinjam Agen / Titipan (<strong id="lpgConsignCount">0</strong>)</span>
+      </button>
+      <button type="button" id="lpgAdjustBtn" class="btn btn-outline btn-sm auth-only col-span-full md:col-span-1 w-full md:w-auto text-center leading-tight" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Atur Stok Awal</span>
+      </button>
     </div>
   </div>
 
   <!-- Banner Pengiriman Berjalan (Pending Task 2 Tahap) -->
-  <div class="bg-blue-50 border border-blue-200 rounded-xl px-3.5 py-2.5 mb-3.5 justify-between items-center flex-wrap gap-2.5" id="pendingDeliveryStrip" style="display:none;">
-    <div class="flex items-center flex-wrap gap-2.5 text-sm text-blue-900">
-      <span class="bg-blue-600 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full tracking-wider inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>DALAM PERJALANAN</span>
+  <div class="bg-gradient-to-r from-blue-50 via-sky-50 to-indigo-50 border border-blue-200/90 rounded-2xl px-4 py-3 mb-4 justify-between items-center flex-wrap gap-2.5 shadow-2xs" id="pendingDeliveryStrip" style="display:none;">
+    <div class="flex items-center flex-wrap gap-2.5 text-sm text-blue-950">
+      <span class="bg-blue-600 text-white text-[11px] font-bold px-2.5 py-1 rounded-full tracking-wider inline-flex items-center gap-1.5 shadow-2xs">
+        <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
+        DALAM PERJALANAN
+      </span>
       <span id="pendingSummaryText">Ada <strong>0</strong> pengiriman menunggu konfirmasi serah terima di lokasi relasi.</span>
     </div>
-    <button type="button" id="openPendingListBtn" class="btn btn-primary btn-sm">Lihat &amp; Selesaikan (<span id="pendingCountBadge">0</span>)</button>
+    <button type="button" id="openPendingListBtn" class="btn btn-primary btn-sm">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Lihat &amp; Selesaikan (<span id="pendingCountBadge">0</span>)</span>
+    </button>
   </div>
 
   <!-- Bar Aksi Transaksi, Laporan & Tambah Tabung (Hanya Tampil Saat Login) -->
-  <div id="actionBar" class="action-bar auth-only w-full justify-between items-center flex-wrap gap-2 mb-3" style="display:none;">
-    <div class="w-full md:w-auto flex flex-wrap gap-2 items-center">
-      <button id="salesTxBtn" class="btn btn-tx-sales auth-only flex-1 md:flex-initial" type="button" style="display:none;">+ Penjualan</button>
-      <button id="purchaseTxBtn" class="btn btn-tx-purchase auth-only flex-1 md:flex-initial" type="button" style="display:none;">+ Pembelian / Refill</button>
-      <button id="txLogsBtn" class="btn btn-outline auth-only flex-1 md:flex-initial" type="button" style="display:none;">Log Transaksi</button>
-      <button id="btnOpenReportModal" class="btn btn-outline auth-only flex-1 md:flex-initial" type="button" style="display:none;">Cetak Laporan</button>
-      <button id="btnWaDailyReport" class="btn btn-success auth-only flex-1 md:flex-initial" type="button" style="display:none;">Laporan WA Hari Ini</button>
+  <div id="actionBar" class="action-bar auth-only w-full justify-between items-center flex-wrap gap-2.5 mb-4 p-2.5 bg-white/90 backdrop-blur-xs border border-slate-200/90 rounded-2xl shadow-2xs" style="display:none;">
+    <div class="w-full lg:w-auto flex flex-wrap gap-2 items-center">
+      <button id="salesTxBtn" class="btn btn-tx-sales auth-only flex-1 sm:flex-initial" type="button" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+        <span>+ Penjualan</span>
+      </button>
+      <button id="purchaseTxBtn" class="btn btn-tx-purchase auth-only flex-1 sm:flex-initial" type="button" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>
+        <span>+ Pembelian / Refill</span>
+      </button>
+      <button id="txLogsBtn" class="btn btn-outline auth-only flex-1 sm:flex-initial" type="button" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+        <span>Log Transaksi</span>
+      </button>
+      <button id="btnOpenReportModal" class="btn btn-outline auth-only flex-1 sm:flex-initial" type="button" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        <span>Cetak Laporan</span>
+      </button>
+      <button id="btnWaDailyReport" class="btn btn-success auth-only flex-1 sm:flex-initial" type="button" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span>Laporan WA Hari Ini</span>
+      </button>
     </div>
-    <button id="addBtn" class="btn btn-primary auth-only flex-1 md:flex-initial" type="button" style="display:none;">+ Tambah Tabung</button>
+    <button id="addBtn" class="btn btn-primary auth-only w-full lg:w-auto" type="button" style="display:none;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      <span>+ Tambah Tabung</span>
+    </button>
   </div>
 
-  <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap gap-2.5 items-center mb-4 shadow-2xs transition-shadow duration-200 focus-within:shadow-sm focus-within:border-blue-300">
-    <div class="flex gap-2 flex-1 min-w-[240px]">
-      <input type="text" id="searchInput" placeholder="Cari Nomor Tabung, Gas, Relasi, Rak..." class="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg text-sm min-h-[40px] bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+  <!-- Search & Filter Dock -->
+  <div class="bg-white border border-slate-200/90 rounded-2xl p-3 flex flex-wrap gap-2.5 items-center mb-4 shadow-2xs transition-all duration-200 focus-within:shadow-md focus-within:shadow-blue-500/5 focus-within:border-blue-300">
+    <div class="relative flex gap-2 flex-1 min-w-[240px]">
+      <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="searchInput" placeholder="Cari Nomor Tabung, Gas, Relasi, Rak..." class="flex-1 min-w-0 pl-10 pr-3.5 py-2 border border-slate-200 rounded-xl text-sm min-h-[40px] bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all" />
       <button type="button" id="toggleFiltersBtn" class="btn btn-outline inline-flex md:hidden shrink-0">Filter ▾</button>
     </div>
     <div id="filterControls" class="filter-controls">
-      <select id="ownershipFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-lg text-sm min-h-[40px] bg-white">
+      <select id="ownershipFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-xl text-sm min-h-[40px] bg-slate-50/70 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all">
         <option value="">Semua Kepemilikan</option>
         <option value="ASET">ASET</option>
         <option value="MILIK RELASI">MILIK RELASI</option>
       </select>
-      <select id="locationFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-lg text-sm min-h-[40px] bg-white">
+      <select id="locationFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-xl text-sm min-h-[40px] bg-slate-50/70 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all">
         <option value="">Semua Lokasi</option>
         <option value="Di Gudang">Di Gudang</option>
         <option value="Di Relasi">Di Relasi</option>
         <option value="Di Pengisian">Di Pengisian</option>
       </select>
-      <select id="gasFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-lg text-sm min-h-[40px] bg-white">
+      <select id="gasFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-xl text-sm min-h-[40px] bg-slate-50/70 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all">
         <option value="">Semua Jenis Gas</option>
         <option value="Oxygen (O2)">Oxygen (O2)</option>
         <option value="Nitrogen (N2)">Nitrogen (N2)</option>
@@ -138,24 +231,30 @@
         <option value="Armix">Armix</option>
         <option value="Lainnya">Lainnya</option>
       </select>
-      <select id="statusFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-lg text-sm min-h-[40px] bg-white">
+      <select id="statusFilter" class="w-full md:w-auto px-3 py-2 border border-slate-200 rounded-xl text-sm min-h-[40px] bg-slate-50/70 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition-all">
         <option value="">Semua Status</option>
         <option value="Isian">Isian</option>
         <option value="Kosongan">Kosongan</option>
       </select>
-      <button class="btn btn-outline w-full md:w-auto" id="resetFiltersBtn" type="button">Reset</button>
+      <button class="btn btn-outline w-full md:w-auto" id="resetFiltersBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        <span>Reset</span>
+      </button>
     </div>
   </div>
 
-  <!-- Ringkasan Total Tabung Terfilter -->
-  <div id="filterSummary" class="flex items-center flex-wrap gap-1.5 text-sm text-slate-500 -mt-1.5 mx-0.5 mb-3 px-0.5">
-    Menampilkan <strong id="filteredTotalCount" class="text-slate-900">0</strong> dari <strong id="allTotalCount" class="text-slate-900">0</strong> tabung
-    <span class="text-xs">
-      (<span>Isian: <strong id="filteredFilledCount" class="text-green-800">0</strong></span> •
-      <span>Kosongan: <strong id="filteredEmptyCount" class="text-amber-800">0</strong></span> •
-      <span>ASET: <strong id="filteredAsetCount" class="text-indigo-800">0</strong></span> •
-      <span>MILIK RELASI: <strong id="filteredRelasiCount" class="text-fuchsia-800">0</strong></span>)
-    </span>
+  <!-- Ringkasan Total Tabung Terfilter (Interactive Pill Bar) -->
+  <div id="filterSummary" class="flex items-center justify-between flex-wrap gap-2 text-xs sm:text-sm text-slate-600 mb-3.5 px-1">
+    <div class="flex items-center gap-1.5">
+      <span class="w-2 h-2 rounded-full bg-blue-500 inline-block"></span>
+      <span>Menampilkan <strong id="filteredTotalCount" class="text-slate-900 font-bold">0</strong> dari <strong id="allTotalCount" class="text-slate-900 font-bold">0</strong> tabung</span>
+    </div>
+    <div class="flex items-center flex-wrap gap-1.5 text-xs">
+      <span class="bg-emerald-50 text-emerald-700 border border-emerald-200/80 px-2.5 py-0.5 rounded-full font-medium">Isian: <strong id="filteredFilledCount" class="font-bold">0</strong></span>
+      <span class="bg-rose-50 text-rose-700 border border-rose-200/80 px-2.5 py-0.5 rounded-full font-medium">Kosongan: <strong id="filteredEmptyCount" class="font-bold">0</strong></span>
+      <span class="bg-indigo-50 text-indigo-700 border border-indigo-200/80 px-2.5 py-0.5 rounded-full font-medium">ASET: <strong id="filteredAsetCount" class="font-bold">0</strong></span>
+      <span class="bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200/80 px-2.5 py-0.5 rounded-full font-medium">MILIK RELASI: <strong id="filteredRelasiCount" class="font-bold">0</strong></span>
+    </div>
   </div>
 
   <!-- Tampilan Tabel Desktop -->
@@ -181,21 +280,26 @@
   <!-- Tampilan Kartu Mobile -->
   <div id="mobileCardList" class="block md:hidden"></div>
 
-  <div id="emptyState" class="bg-white border border-slate-200 rounded-xl text-center py-9 px-4 text-slate-500" style="display:none;">Tidak ada tabung gas yang cocok ditemukan.</div>
+  <div id="emptyState" class="bg-white border border-dashed border-slate-300 rounded-2xl text-center py-12 px-4 text-slate-500" style="display:none;">Tidak ada tabung gas yang cocok ditemukan.</div>
 </main>
 
 <!-- Modal Masuk Staf Berwenang -->
 <div class="modal-backdrop" id="authModal">
   <div class="modal modal-sm">
-    <h2>Masuk Staf Berwenang</h2>
+    <div class="flex items-center gap-2.5 mb-2">
+      <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <h2 class="!m-0">Masuk Staf Berwenang</h2>
+    </div>
     <p class="help-text">
-      Masuk menggunakan Akun Google yang terdaftar pada daftar <code class="font-mono bg-slate-100 px-1 py-0.5 rounded text-xs">ALLOWED_EDITORS</code> untuk membuka akses edit & transaksi.
+      Masuk menggunakan Akun Google yang terdaftar pada daftar <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs">ALLOWED_EDITORS</code> untuk membuka akses edit &amp; transaksi.
     </p>
     <div id="authError" class="error-banner"></div>
     <div id="googleBtnContainer" class="my-4 mb-2 flex justify-center min-h-[44px]"></div>
-    <div id="clientIdMissingNote" class="bg-amber-100 text-amber-800 border border-amber-200 px-3 py-2.5 rounded-lg text-xs leading-relaxed mt-2.5" style="display:none;">
+    <div id="clientIdMissingNote" class="bg-amber-50 text-amber-800 border border-amber-200 px-3.5 py-2.5 rounded-xl text-xs leading-relaxed mt-2.5" style="display:none;">
       <strong>Google OAuth Client ID belum diatur.</strong><br />
-      Atur <code class="font-mono">GOOGLE_CLIENT_ID</code> di dalam <code class="font-mono">res/app.js</code> untuk mengaktifkan Masuk dengan Google.
+      Atur <code>GOOGLE_CLIENT_ID</code> di dalam <code>res/app.js</code> untuk mengaktifkan Masuk dengan Google.
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-outline" id="authCancelBtn">Batal</button>
@@ -206,7 +310,12 @@
 <!-- Modal Riwayat 3 Pengeditan Terakhir -->
 <div class="modal-backdrop" id="historyModal">
   <div class="modal modal-sm">
-    <h2 id="historyModalTitle">Riwayat Pengeditan</h2>
+    <div class="flex items-center gap-2.5 mb-1.5">
+      <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </div>
+      <h2 id="historyModalTitle" class="!m-0">Riwayat Pengeditan</h2>
+    </div>
     <p class="help-text">Menampilkan maksimal 3 aktivitas perubahan terakhir untuk tabung ini.</p>
     <div id="historyList" class="history-list"></div>
     <div class="modal-footer">
@@ -218,7 +327,12 @@
 <!-- Modal Tambah / Edit Tabung Manual -->
 <div class="modal-backdrop" id="formModal">
   <div class="modal">
-    <h2 id="modalTitle">Tambah Tabung Gas</h2>
+    <div class="flex items-center gap-2.5 mb-2">
+      <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M8 6h8"/><rect x="7" y="6" width="10" height="15" rx="3"/></svg>
+      </div>
+      <h2 id="modalTitle" class="!m-0">Tambah Tabung Gas</h2>
+    </div>
     <div id="formError" class="error-banner"></div>
     <form id="cylinderForm">
       <input type="hidden" id="cylinderId" />
@@ -294,19 +408,24 @@
   </div>
 </div>
 
-<!-- Modal Transaksi Penjualan / Pengiriman (Keluar Isian + Masuk Kosongan) -->
+<!-- Modal Transaksi Penjualan / Pengiriman -->
 <div class="modal-backdrop" id="salesModal">
   <div class="modal modal-lg">
-    <h2>Transaksi Penjualan / Pengiriman</h2>
+    <div class="flex items-center gap-2.5 mb-1.5">
+      <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+      </div>
+      <h2 class="!m-0">Transaksi Penjualan / Pengiriman</h2>
+    </div>
     <p class="help-text">
-      Otomatis memperbarui lokasi tabung di sheet utama & mencatat ke sheet <code class="font-mono bg-slate-100 px-1 py-0.5 rounded text-xs">Log_Penjualan</code>. Anda dapat mencatat <strong>Tabung Isian Keluar</strong> sekaligus <strong>Tabung Kosongan Masuk (Tukar Tabung)</strong> dalam 1 Surat Jalan.
+      Otomatis memperbarui lokasi tabung di sheet utama &amp; mencatat ke sheet <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs">Log_Penjualan</code>. Anda dapat mencatat <strong>Tabung Isian Keluar</strong> sekaligus <strong>Tabung Kosongan Masuk (Tukar Tabung)</strong> dalam 1 Surat Jalan.
     </p>
     <div id="salesError" class="error-banner"></div>
     <div class="flex gap-2 mb-3.5 pb-3 border-b border-slate-200">
       <button type="button" class="btn btn-primary btn-sm flex-1" id="salesModeSerialBtn">Tabung Bernomor Seri</button>
       <button type="button" class="btn btn-outline btn-sm flex-1" id="salesModeLpgBtn">LPG 50 kg (Kuantitas / Pinjam)</button>
     </div>
-    <div class="stage-switch-box grid grid-cols-1 md:grid-cols-2 gap-2 mb-3.5">
+    <div class="stage-switch-box grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-3.5">
       <label class="stage-option">
         <input type="radio" name="salesStageMode" value="pending" id="salesStagePendingRadio" checked />
         <div>
@@ -445,18 +564,23 @@
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" id="salesCancelBtn">Batal</button>
-        <button type="submit" class="btn btn-tx-sales" id="saveSalesBtn">Simpan & Update Tabung</button>
+        <button type="submit" class="btn btn-tx-sales" id="saveSalesBtn">Simpan &amp; Update Tabung</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- Modal Transaksi Pembelian / Pengisian (Refill & Beli Tabung Baru) -->
+<!-- Modal Transaksi Pembelian / Pengisian -->
 <div class="modal-backdrop" id="purchaseModal">
   <div class="modal modal-lg">
-    <h2>Transaksi Pembelian / Pengisian</h2>
+    <div class="flex items-center gap-2.5 mb-1.5">
+      <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>
+      </div>
+      <h2 class="!m-0">Transaksi Pembelian / Pengisian</h2>
+    </div>
     <p class="help-text">
-      Otomatis memperbarui status & lokasi tabung di sheet utama & mencatat ke sheet <code class="font-mono bg-slate-100 px-1 py-0.5 rounded text-xs">Log_Pembelian</code>.
+      Otomatis memperbarui status &amp; lokasi tabung di sheet utama &amp; mencatat ke sheet <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs">Log_Pembelian</code>.
     </p>
     <div id="purchaseError" class="error-banner"></div>
     <div class="flex gap-2 mb-3.5 pb-3 border-b border-slate-200">
@@ -493,6 +617,25 @@
           <label for="purchaseDirectClient">Nama Relasi Tujuan (Kirim Langsung dari Refill) *</label>
           <input type="text" id="purchaseDirectClient" list="clientDatalist" placeholder="cth. PT OJI" />
         </div>
+        <div class="form-group full" id="purchaseStageGroup" style="display:none;">
+          <label>Tahapan Pengiriman ke Relasi *</label>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-0.5">
+            <label class="stage-option">
+              <input type="radio" name="purchaseStageMode" value="pending" id="purchaseStagePendingRadio" checked />
+              <div>
+                <strong>Tahap 1: Buat Pengiriman Pending (Saat Berangkat dari Refill)</strong>
+                <div class="tx-sub">Catat barang keluar dari stasiun refill dulu; tabung kosongan dari relasi diinput setelah serah terima</div>
+              </div>
+            </label>
+            <label class="stage-option">
+              <input type="radio" name="purchaseStageMode" value="instant" id="purchaseStageInstantRadio" />
+              <div>
+                <strong>Langsung Selesai (1 Tahap)</strong>
+                <div class="tx-sub">Gunakan jika tidak ada / sudah pasti jumlah tabung kosong yang ditarik dari relasi</div>
+              </div>
+            </label>
+          </div>
+        </div>
       </div>
 
       <!-- Mode A: Tabung Bernomor Seri -->
@@ -512,7 +655,7 @@
         <div id="purchaseChips" class="tx-chip-list"></div>
       </div>
 
-      <!-- Mode B: LPG 50 kg (Kuantitas - Sistem Tukar Tabung) -->
+      <!-- Mode B: LPG 50 kg (Kuantitas) -->
       <div id="purchaseLpgPane" class="tx-section tx-lpg-section" style="display:none;">
         <div class="tx-section-header">
           <div>
@@ -543,7 +686,7 @@
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" id="purchaseCancelBtn">Batal</button>
-        <button type="submit" class="btn btn-tx-purchase" id="savePurchaseBtn">Simpan & Update Tabung</button>
+        <button type="submit" class="btn btn-tx-purchase" id="savePurchaseBtn">Simpan &amp; Update Tabung</button>
       </div>
     </form>
   </div>
@@ -600,7 +743,7 @@
 <div class="modal-backdrop" id="logsModal">
   <div class="modal modal-xl">
     <div class="flex justify-between items-center flex-wrap gap-2.5">
-      <h2 class="m-0">Log Transaksi Penjualan & Pembelian</h2>
+      <h2 class="!m-0">Log Transaksi Penjualan &amp; Pembelian</h2>
       <div class="flex gap-2">
         <button type="button" class="btn btn-primary btn-sm" id="tabSalesLogBtn">Log Penjualan (<span id="salesLogCount">0</span>)</button>
         <button type="button" class="btn btn-outline btn-sm" id="tabPurchaseLogBtn">Log Pembelian (<span id="purchaseLogCount">0</span>)</button>
@@ -617,7 +760,7 @@
             <th>Relasi</th>
             <th>Tabung Keluar (Isian)</th>
             <th>Tabung Masuk (Kosongan)</th>
-            <th>Catatan & Pencatat</th>
+            <th>Catatan &amp; Pencatat</th>
           </tr>
         </thead>
         <tbody id="salesLogBody"></tbody>
@@ -629,11 +772,11 @@
         <thead>
           <tr>
             <th>ID / Tanggal</th>
-            <th>Jenis & No. PO/SJ</th>
+            <th>Jenis &amp; No. PO/SJ</th>
             <th>Supplier / Stasiun</th>
             <th>Daftar Tabung</th>
             <th>Qty</th>
-            <th>Catatan & Pencatat</th>
+            <th>Catatan &amp; Pencatat</th>
           </tr>
         </thead>
         <tbody id="purchaseLogBody"></tbody>
@@ -729,7 +872,7 @@
   </div>
 </div>
 
-<!-- Modal Daftar Pengiriman Pending (Tahap 1 -> Menunggu Tahap 2) -->
+<!-- Modal Daftar Pengiriman Pending -->
 <div class="modal-backdrop" id="pendingListModal">
   <div class="modal modal-lg">
     <h2>Pengiriman Berjalan (Menunggu Serah Terima)</h2>
@@ -847,7 +990,7 @@
       </table>
     </div>
 
-    <!-- Form Catat Mutasi Pinjam Agen / Titipan Relasi (Hanya saat login) -->
+    <!-- Form Catat Mutasi Pinjam Agen / Titipan Relasi -->
     <div id="lpgConsignFormWrap" class="tx-section tx-lpg-section auth-only" style="display:none;">
       <strong class="block mb-2">Catat Mutasi Pinjam Agen / Titipan Relasi</strong>
       <div id="lpgConsignError" class="error-banner"></div>
@@ -905,7 +1048,12 @@
 <!-- Modal Laporan Harian WhatsApp -->
 <div class="modal-backdrop" id="waReportModal">
   <div class="modal modal-lg">
-    <h2>Laporan Harian WhatsApp</h2>
+    <div class="flex items-center gap-2.5 mb-1.5">
+      <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      </div>
+      <h2 class="!m-0">Laporan Harian WhatsApp</h2>
+    </div>
     <p class="help-text">
       Ringkasan transaksi harian &amp; posisi stok terkini dalam format teks siap kirim ke WhatsApp.
     </p>
@@ -920,7 +1068,7 @@
     </div>
     <div class="form-group full">
       <label for="waReportText">Pratinjau Teks Laporan (Bisa Diedit Sebelum Dikirim)</label>
-      <textarea id="waReportText" rows="14" class="w-full font-mono text-xs md:text-sm p-2.5 border border-slate-200 rounded-lg resize-y leading-relaxed"></textarea>
+      <textarea id="waReportText" rows="14" class="w-full font-mono text-xs md:text-sm p-3 border border-slate-200 rounded-xl resize-y leading-relaxed bg-slate-50/70 focus:bg-white"></textarea>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-outline" id="waReportCloseBtn">Tutup</button>

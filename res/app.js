@@ -1265,7 +1265,9 @@ function syncPurchaseTypeHint() {
 
   const isDirect = pType === "Terima Refill Langsung Relasi";
   const isAgenLoan = pType === "Pinjam Tabung dari Agen" || pType === "Kembalikan Pinjaman ke Agen";
+  const stageGroup = document.getElementById("purchaseStageGroup");
   if (directGroup) directGroup.style.display = isDirect ? "flex" : "none";
+  if (stageGroup) stageGroup.style.display = isDirect ? "flex" : "none";
   if (condGroup) condGroup.style.display = isAgenLoan ? "flex" : "none";
 
   if (isAgenLoan && purchaseTxMode !== "lpg") {
@@ -1294,15 +1296,30 @@ function syncPurchaseTypeHint() {
   validatePurchaseSubmitState();
 }
 
+let purchaseStageMode = "pending";
+
+function syncPurchaseStageState() {
+  const pendingRadio = document.getElementById("purchaseStagePendingRadio");
+  purchaseStageMode = pendingRadio && pendingRadio.checked ? "pending" : "instant";
+  validatePurchaseSubmitState();
+}
+
 function validatePurchaseSubmitState() {
   const saveBtn = document.getElementById("savePurchaseBtn");
   if (!saveBtn) return;
   const pType = document.getElementById("purchaseType")?.value || "";
   const supplierVal = (document.getElementById("purchaseSupplier")?.value || "").trim();
   const directClientVal = (document.getElementById("purchaseDirectClient")?.value || "").trim();
+  const isDirect = pType === "Terima Refill Langsung Relasi";
+
+  if (isDirect && purchaseStageMode === "pending") {
+    saveBtn.textContent = "Simpan Pengiriman Pending (Tahap 1)";
+  } else {
+    saveBtn.textContent = "Simpan & Update Tabung";
+  }
 
   let isValid = Boolean(supplierVal);
-  if (isValid && pType === "Terima Refill Langsung Relasi" && !directClientVal) {
+  if (isValid && isDirect && !directClientVal) {
     isValid = false;
   }
   saveBtn.disabled = !isValid;
@@ -1312,6 +1329,8 @@ document.getElementById("purchaseSupplier").addEventListener("input", validatePu
 document.getElementById("purchaseSupplier").addEventListener("change", validatePurchaseSubmitState);
 document.getElementById("purchaseDirectClient").addEventListener("input", validatePurchaseSubmitState);
 document.getElementById("purchaseDirectClient").addEventListener("change", validatePurchaseSubmitState);
+document.getElementById("purchaseStagePendingRadio")?.addEventListener("change", syncPurchaseStageState);
+document.getElementById("purchaseStageInstantRadio")?.addEventListener("change", syncPurchaseStageState);
 
 document.getElementById("purchaseModeSerialBtn").addEventListener("click", () => setPurchaseTxMode("serial"));
 document.getElementById("purchaseModeLpgBtn").addEventListener("click", () => setPurchaseTxMode("lpg"));
@@ -1324,6 +1343,9 @@ document.getElementById("purchaseTxBtn").addEventListener("click", () => {
     document.getElementById("purchaseDate").value = getTodayIso();
     document.getElementById("purchaseLpgQty").value = "1";
     document.getElementById("purchaseError").style.display = "none";
+    const pPendingRadio = document.getElementById("purchaseStagePendingRadio");
+    if (pPendingRadio) pPendingRadio.checked = true;
+    purchaseStageMode = "pending";
     setPurchaseTxMode("serial");
     renderAllTxChipLists();
     document.getElementById("purchaseModal").classList.add("open");
@@ -1364,6 +1386,67 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
   if (pTypeVal === "Terima Refill Langsung Relasi" && !directClient) {
     errEl.textContent = "Nama relasi tujuan wajib diisi untuk pengiriman langsung ke relasi.";
     errEl.style.display = "block";
+    return;
+  }
+
+  const isDirectPending = pTypeVal === "Terima Refill Langsung Relasi" && purchaseStageMode === "pending";
+
+  if (isDirectPending) {
+    if (purchaseTxMode === "lpg") {
+      const qty = Math.max(0, parseInt(document.getElementById("purchaseLpgQty").value, 10) || 0);
+      if (qty <= 0) {
+        errEl.textContent = "Masukkan jumlah (Qty) LPG 50 kg minimal 1.";
+        errEl.style.display = "block";
+        return;
+      }
+    } else if (!purchaseItemList.length) {
+      errEl.textContent = "Tambahkan minimal 1 nomor tabung sebelum berangkat dari stasiun refill.";
+      errEl.style.display = "block";
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Menyimpan Pengiriman Pending...";
+    try {
+      const txPayload = {
+        mode: purchaseTxMode,
+        source_type: "refill_direct",
+        supplier_stasiun: supplier,
+        tanggal: document.getElementById("purchaseDate").value,
+        no_sj_inv: document.getElementById("purchaseDocNo").value.trim(),
+        nama_relasi: directClient,
+        catatan: document.getElementById("purchaseNotes").value.trim()
+      };
+      if (purchaseTxMode === "lpg") {
+        txPayload.qty_keluar = Math.max(0, parseInt(document.getElementById("purchaseLpgQty").value, 10) || 0);
+      } else {
+        txPayload.outgoing = purchaseItemList;
+      }
+
+      const res = await postToSheet({
+        action: "create_pending_delivery",
+        transaction: txPayload
+      });
+
+      if (res.unauthorized) {
+        signOutSession();
+        return;
+      }
+      if (res.error) {
+        errEl.textContent = res.error;
+        errEl.style.display = "block";
+        return;
+      }
+
+      document.getElementById("purchaseModal").classList.remove("open");
+      await refreshData();
+      showToast(`Pengiriman pending dari ${supplier} ke ${directClient} dibuat (${res.qty_keluar} tabung). Selesaikan setelah tiba di lokasi relasi.`);
+    } catch (err) {
+      errEl.textContent = "Gagal membuat pengiriman pending: " + err.message;
+      errEl.style.display = "block";
+    } finally {
+      validatePurchaseSubmitState();
+    }
     return;
   }
 
@@ -2183,7 +2266,7 @@ refreshData();
       return `
         <div class="pending-card">
           <div class="pending-card-info">
-            <div class="pending-card-title">${esc(p.nama_relasi)} ${p.no_sj_inv ? `• <span style="color:#2563eb;">${esc(p.no_sj_inv)}</span>` : ""}</div>
+            <div class="pending-card-title">${esc(p.nama_relasi)} ${p.source_type === "refill_direct" ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Langsung dari Refill${p.supplier_stasiun ? `: ${esc(p.supplier_stasiun)}` : ""}</span>` : ""} ${p.no_sj_inv ? `• <span style="color:#2563eb;">${esc(p.no_sj_inv)}</span>` : ""}</div>
             <div class="pending-card-meta">Tgl Berangkat: ${esc(p.tanggal)} • Dibuat oleh ${esc(p.dibuat_oleh || "-")} (${esc(p.waktu_buat || "")})</div>
             <div class="pending-card-items">${itemsText}</div>
             ${p.catatan ? `<div class="note-subtext" style="margin-top:4px;">Catatan: ${esc(p.catatan)}</div>` : ""}
