@@ -1,0 +1,13 @@
+# Dependencies (Node / Tailwind CSS)
+node_modules/
+.pnp
+.pnp.js
+
+# Logs & Cache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm
+.eslintcache
+.cache/

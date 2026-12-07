@@ -1504,7 +1504,7 @@ async function openTransactionLogsModal() {
             <td class="audit-cell">${esc(s.catatan || "-")}<div class="audit-time">${esc(s.dicatat_oleh || "-")} • ${esc(s.waktu_input || "")}</div></td>
           </tr>
         `).join("")
-      : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Belum ada data di sheet Log_Penjualan.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data di sheet Log_Penjualan.</td></tr>`;
 
     document.getElementById("purchaseLogBody").innerHTML = purchases.length
       ? purchases.map(p => `
@@ -1517,7 +1517,7 @@ async function openTransactionLogsModal() {
             <td class="audit-cell">${esc(p.catatan || "-")}<div class="audit-time">${esc(p.dicatat_oleh || "-")} • ${esc(p.waktu_input || "")}</div></td>
           </tr>
         `).join("")
-      : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">Belum ada data di sheet Log_Pembelian.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data di sheet Log_Pembelian.</td></tr>`;
 
     loadingEl.style.display = "none";
   } catch (err) {
@@ -2074,7 +2074,7 @@ refreshData();
             <td class="audit-time">${esc(l.updated_at || "-")}</td>
           </tr>
         `).join("")
-      : `<tr><td colspan="3" style="text-align:center;color:var(--muted);">Tidak ada relasi yang meminjam tabung LPG 50 kg.</td></tr>`;
+      : `<tr><td colspan="3" style="text-align:center;color:#64748b;">Tidak ada relasi yang meminjam tabung LPG 50 kg.</td></tr>`;
     loansModal.classList.add("open");
   });
 
@@ -2183,7 +2183,7 @@ refreshData();
       return `
         <div class="pending-card">
           <div class="pending-card-info">
-            <div class="pending-card-title">${esc(p.nama_relasi)} ${p.no_sj_inv ? `• <span style="color:var(--primary);">${esc(p.no_sj_inv)}</span>` : ""}</div>
+            <div class="pending-card-title">${esc(p.nama_relasi)} ${p.no_sj_inv ? `• <span style="color:#2563eb;">${esc(p.no_sj_inv)}</span>` : ""}</div>
             <div class="pending-card-meta">Tgl Berangkat: ${esc(p.tanggal)} • Dibuat oleh ${esc(p.dibuat_oleh || "-")} (${esc(p.waktu_buat || "")})</div>
             <div class="pending-card-items">${itemsText}</div>
             ${p.catatan ? `<div class="note-subtext" style="margin-top:4px;">Catatan: ${esc(p.catatan)}</div>` : ""}
@@ -2370,7 +2370,7 @@ refreshData();
             <td class="audit-cell">${esc(c.catatan || "-")}<div class="audit-time">${esc(c.updated_at || "")}</div></td>
           </tr>
         `).join("")
-      : `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Belum ada tabung pinjaman dari agen maupun titipan relasi.</td></tr>`;
+      : `<tr><td colspan="4" style="text-align:center;color:#64748b;">Belum ada tabung pinjaman dari agen maupun titipan relasi.</td></tr>`;
   }
 
   openBtn?.addEventListener("click", () => {

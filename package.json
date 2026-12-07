@@ -1,0 +1,11 @@
+{
+  "scripts": {
+    "dev": "npx @tailwindcss/cli -i ./res/input.css -o ./res/styles.css --watch",
+    "build": "npx @tailwindcss/cli -i ./res/input.css -o ./res/styles.css --minify"
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5"
+  }
+}
