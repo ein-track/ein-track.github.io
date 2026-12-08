@@ -435,13 +435,15 @@ function renderView() {
     if (pendingDeliveries.length > 0) {
       pendingStrip.style.display = "flex";
       document.getElementById("pendingCountBadge").textContent = pendingDeliveries.length;
-      const refillPendCount = pendingDeliveries.filter(p => p.source_type === "refill_out").length;
-      const delivPendCount = pendingDeliveries.length - refillPendCount;
+      const refillOutCount = pendingDeliveries.filter(p => p.source_type === "refill_out").length;
+      const refillRetCount = pendingDeliveries.filter(p => p.source_type === "refill_return").length;
+      const delivPendCount = pendingDeliveries.length - refillOutCount - refillRetCount;
       const parts = [];
       if (delivPendCount > 0) parts.push(`<strong>${delivPendCount}</strong> pengiriman relasi`);
-      if (refillPendCount > 0) parts.push(`<strong>${refillPendCount}</strong> kirim refill`);
+      if (refillOutCount > 0) parts.push(`<strong>${refillOutCount}</strong> kirim refill`);
+      if (refillRetCount > 0) parts.push(`<strong>${refillRetCount}</strong> terima refill di jalan`);
       document.getElementById("pendingSummaryText").innerHTML =
-        `Ada ${parts.join(" &amp; ")} berjalan menunggu konfirmasi selesai atau pembatalan kembali ke gudang.`;
+        `Ada ${parts.join(", ")} berjalan menunggu konfirmasi selesai atau pembatalan.`;
     } else {
       pendingStrip.style.display = "none";
     }
@@ -1162,9 +1164,9 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
 
       document.getElementById("salesModal").classList.remove("open");
       await refreshData();
-      showToast(`Penjualan LPG 50 kg dicatat (${qtyOut} keluar, ${qtyIn} masuk).`);
+      showToast(`Pengiriman LPG 50 kg dicatat (${qtyOut} keluar, ${qtyIn} masuk).`);
     } catch (err) {
-      errEl.textContent = "Gagal mencatat penjualan LPG: " + err.message;
+      errEl.textContent = "Gagal mencatat pengiriman LPG: " + err.message;
       errEl.style.display = "block";
     } finally {
       saveBtn.textContent = "Simpan & Update Tabung";
@@ -1214,9 +1216,9 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
     document.getElementById("salesModal").classList.remove("open");
     await refreshData();
     const newInfo = res.auto_created ? ` (${res.auto_created} tabung baru didaftarkan)` : "";
-    showToast(`Penjualan dicatat (${res.qty_keluar} keluar, ${res.qty_masuk} masuk)${newInfo}`);
+    showToast(`Pengiriman dicatat (${res.qty_keluar} keluar, ${res.qty_masuk} masuk)${newInfo}`);
   } catch (err) {
-    errEl.textContent = "Gagal mencatat penjualan: " + err.message;
+    errEl.textContent = "Gagal mencatat pengiriman: " + err.message;
     errEl.style.display = "block";
   } finally {
     syncSalesStageVisibility();
@@ -1231,8 +1233,9 @@ function setPurchaseTxMode(mode, preserveSelectedType = false) {
 
   if (isLpg) {
     typeSelect.innerHTML = `
-      <option value="Tukar Refill LPG">Tukar Refill LPG (Kosong Gudang &rarr; Isian Gudang)</option>
-      <option value="Terima Refill Langsung Relasi">Tukar Refill &rarr; Langsung Kirim ke Relasi</option>
+      <option value="Kirim Refill">Kirim Refill LPG (Kosong Gudang &rarr; Di Pengisian)</option>
+      <option value="Terima Refill">Terima Refill LPG (Di Pengisian &rarr; Isian Gudang)</option>
+      <option value="Tukar Refill LPG">Tukar Refill LPG Langsung (Kosong Gudang &rarr; Isian Gudang)</option>
       <option value="Beli Tabung Baru">Beli Tabung Baru LPG 50 kg (Tambah Aset ke Gudang)</option>
       <option value="Pinjam Tabung dari Agen">Pinjam Tabung dari Agen/Supplier (+ LPG 50 kg)</option>
       <option value="Kembalikan Pinjaman ke Agen">Kembalikan Pinjaman ke Agen/Supplier (- LPG 50 kg)</option>
@@ -1243,8 +1246,6 @@ function setPurchaseTxMode(mode, preserveSelectedType = false) {
       <option value="Terima Refill">Terima Refill Selesai (&rarr; Isian Di Gudang)</option>
       <option value="Terima Refill Langsung Relasi">Terima Refill &rarr; Langsung Kirim ke Relasi</option>
       <option value="Beli Tabung Baru">Beli Tabung Baru (Tambah ASET ke Gudang)</option>
-      <option value="Pinjam Tabung dari Agen">Pinjam Tabung dari Agen/Supplier (+ LPG 50 kg)</option>
-      <option value="Kembalikan Pinjaman ke Agen">Kembalikan Pinjaman ke Agen/Supplier (- LPG 50 kg)</option>
     `;
   }
 
@@ -1270,7 +1271,8 @@ function syncPurchaseTypeHint() {
 
   const isDirect = pType === "Terima Refill Langsung Relasi";
   const isRefillOut = pType === "Kirim Refill";
-  const hasStageChoice = isDirect || isRefillOut;
+  const isRefillReturn = pType === "Terima Refill";
+  const hasStageChoice = isDirect || isRefillOut || isRefillReturn;
   const isAgenLoan = pType === "Pinjam Tabung dari Agen" || pType === "Kembalikan Pinjaman ke Agen";
   const stageGroup = document.getElementById("purchaseStageGroup");
   if (directGroup) directGroup.style.display = isDirect ? "flex" : "none";
@@ -1284,11 +1286,17 @@ function syncPurchaseTypeHint() {
     const iTitle = document.getElementById("purchaseStageInstantTitle");
     const iSub = document.getElementById("purchaseStageInstantSub");
     if (isRefillOut) {
-      if (lbl) lbl.textContent = "Tahapan Pengisian / Refill *";
-      if (pTitle) pTitle.textContent = "Tahap 1: Kirim Refill Pending (Bisa Dibatalkan ke Gudang)";
-      if (pSub) pSub.textContent = "Tabung pindah ke stasiun pengisian; bisa diselesaikan saat isi penuh atau dibatalkan kembali ke gudang";
-      if (iTitle) iTitle.textContent = "Langsung Catat ke Log Pembelian (1 Tahap)";
-      if (iSub) iSub.textContent = "Langsung tercatat ke Log Pembelian tanpa antrean pending";
+      if (lbl) lbl.textContent = "Tahapan Kirim Refill *";
+      if (pTitle) pTitle.textContent = "Tahap 1: Kirim Refill Pending (Dalam Perjalanan ke Pengisian)";
+      if (pSub) pSub.textContent = "Bisa dibatalkan kembali ke gudang, atau dikonfirmasi 'Sampai di Pengisian' saat tiba di SPBE/agen";
+      if (iTitle) iTitle.textContent = "Langsung Catat ke Log Pengisian (1 Tahap)";
+      if (iSub) iSub.textContent = "Langsung tercatat ke Log Pengisian tanpa antrean pending";
+    } else if (isRefillReturn) {
+      if (lbl) lbl.textContent = "Tahapan Terima Refill menuju Gudang *";
+      if (pTitle) pTitle.textContent = "Tahap 1: Dalam Perjalanan dari Pengisian ke Gudang";
+      if (pSub) pSub.textContent = "Terlacak sedang di jalan dari stasiun pengisian menuju gudang; konfirmasi 'Sampai di Gudang' saat tiba";
+      if (iTitle) iTitle.textContent = "Langsung Sampai di Gudang (1 Tahap)";
+      if (iSub) iSub.textContent = "Langsung mengubah status menjadi Isian • Di Gudang & masuk Log Pengisian";
     } else {
       if (lbl) lbl.textContent = "Tahapan Pengiriman ke Relasi *";
       if (pTitle) pTitle.textContent = "Tahap 1: Buat Pengiriman Pending (Saat Berangkat dari Refill)";
@@ -1311,8 +1319,10 @@ function syncPurchaseTypeHint() {
     lpgHintEl.textContent = "Tukar tabung: Stok Gudang Kosong berkurang & Gudang Isian bertambah";
   } else if (pType === "Kirim Refill") {
     subEl.textContent = "Tabung terpilih akan berubah menjadi Kosongan • Di Pengisian";
+    lpgHintEl.textContent = "Kirim tabung kosong gudang ke SPBE/agen (mendukung 2 tahap & batal kembali ke gudang)";
   } else if (pType === "Terima Refill") {
-    subEl.textContent = "Tabung terpilih akan berubah menjadi Isian • Di Gudang";
+    subEl.textContent = "Tabung terpilih akan berubah menjadi Isian • Di Gudang (atau terlacak di jalan jika 2 tahap)";
+    lpgHintEl.textContent = "Terima tabung isian LPG 50 kg dari SPBE/agen menuju gudang (mendukung pelacakan di jalan 2 tahap)";
   } else if (isDirect) {
     subEl.textContent = "Tabung selesai refill langsung berubah menjadi Isian • Di Relasi tujuan";
     lpgHintEl.textContent = "Tukar kosong gudang di agen/SPBE lalu langsung kirim ke relasi tujuan";
@@ -1340,9 +1350,12 @@ function validatePurchaseSubmitState() {
   const directClientVal = (document.getElementById("purchaseDirectClient")?.value || "").trim();
   const isDirect = pType === "Terima Refill Langsung Relasi";
   const isRefillOut = pType === "Kirim Refill";
+  const isRefillReturn = pType === "Terima Refill";
 
   if (isRefillOut && purchaseStageMode === "pending") {
     saveBtn.textContent = "Simpan Kirim Refill Pending (Tahap 1)";
+  } else if (isRefillReturn && purchaseStageMode === "pending") {
+    saveBtn.textContent = "Simpan Terima Refill di Jalan (Tahap 1)";
   } else if (isDirect && purchaseStageMode === "pending") {
     saveBtn.textContent = "Simpan Pengiriman Pending (Tahap 1)";
   } else {
@@ -1421,9 +1434,10 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
   }
 
   const isRefillOutPending = pTypeVal === "Kirim Refill" && purchaseStageMode === "pending";
+  const isRefillReturnPending = pTypeVal === "Terima Refill" && purchaseStageMode === "pending";
   const isDirectPending = pTypeVal === "Terima Refill Langsung Relasi" && purchaseStageMode === "pending";
 
-  if (isRefillOutPending || isDirectPending) {
+  if (isRefillOutPending || isRefillReturnPending || isDirectPending) {
     if (purchaseTxMode === "lpg") {
       const qty = Math.max(0, parseInt(document.getElementById("purchaseLpgQty").value, 10) || 0);
       if (qty <= 0) {
@@ -1434,21 +1448,28 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
     } else if (!purchaseItemList.length) {
       errEl.textContent = isRefillOutPending
         ? "Tambahkan minimal 1 nomor tabung yang dikirim ke stasiun refill."
-        : "Tambahkan minimal 1 nomor tabung sebelum berangkat dari stasiun refill.";
+        : (isRefillReturnPending
+            ? "Tambahkan minimal 1 nomor tabung yang diambil dari stasiun refill menuju gudang."
+            : "Tambahkan minimal 1 nomor tabung sebelum berangkat dari stasiun refill.");
       errEl.style.display = "block";
       return;
     }
 
     saveBtn.disabled = true;
-    saveBtn.textContent = isRefillOutPending ? "Menyimpan Kirim Refill Pending..." : "Menyimpan Pengiriman Pending...";
+    saveBtn.textContent = isRefillOutPending
+      ? "Menyimpan Kirim Refill Pending..."
+      : (isRefillReturnPending ? "Menyimpan Terima Refill di Jalan..." : "Menyimpan Pengiriman Pending...");
     try {
+      const sourceTypeVal = isRefillOutPending
+        ? "refill_out"
+        : (isRefillReturnPending ? "refill_return" : "refill_direct");
       const txPayload = {
         mode: purchaseTxMode,
-        source_type: isRefillOutPending ? "refill_out" : "refill_direct",
+        source_type: sourceTypeVal,
         supplier_stasiun: supplier,
         tanggal: document.getElementById("purchaseDate").value,
         no_sj_inv: document.getElementById("purchaseDocNo").value.trim(),
-        nama_relasi: isRefillOutPending ? supplier : directClient,
+        nama_relasi: (isRefillOutPending || isRefillReturnPending) ? supplier : directClient,
         catatan: document.getElementById("purchaseNotes").value.trim()
       };
       if (purchaseTxMode === "lpg") {
@@ -1475,7 +1496,9 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
       document.getElementById("purchaseModal").classList.remove("open");
       await refreshData();
       if (isRefillOutPending) {
-        showToast(`Kirim refill pending ke ${supplier} dibuat (${res.qty_keluar} tabung). Selesaikan saat refill selesai atau batalkan untuk kembali ke gudang.`);
+        showToast(`Kirim refill pending ke ${supplier} dibuat (${res.qty_keluar} tabung). Konfirmasi 'Sampai di Pengisian' saat tiba.`);
+      } else if (isRefillReturnPending) {
+        showToast(`Terima refill dari ${supplier} menuju gudang terlacak di jalan (${res.qty_keluar} tabung). Konfirmasi 'Sampai di Gudang' saat tiba.`);
       } else {
         showToast(`Pengiriman pending dari ${supplier} ke ${directClient} dibuat (${res.qty_keluar} tabung). Selesaikan setelah tiba di lokasi relasi.`);
       }
@@ -1584,7 +1607,7 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
     document.getElementById("purchaseModal").classList.remove("open");
     await refreshData();
     const newInfo = res.auto_created ? ` (${res.auto_created} tabung baru didaftarkan)` : "";
-    showToast(`Transaksi pembelian/refill dicatat (${res.qty_tabung} tabung)${newInfo}`);
+    showToast(`Transaksi pengisian/refill dicatat (${res.qty_tabung} tabung)${newInfo}`);
   } catch (err) {
     errEl.textContent = "Gagal mencatat transaksi: " + err.message;
     errEl.style.display = "block";
@@ -1625,7 +1648,7 @@ async function openTransactionLogsModal() {
             <td class="audit-cell">${esc(s.catatan || "-")}<div class="audit-time">${esc(s.dicatat_oleh || "-")} • ${esc(s.waktu_input || "")}</div></td>
           </tr>
         `).join("")
-      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data di sheet Log_Penjualan.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data log pengiriman.</td></tr>`;
 
     document.getElementById("purchaseLogBody").innerHTML = purchases.length
       ? purchases.map(p => `
@@ -1638,7 +1661,7 @@ async function openTransactionLogsModal() {
             <td class="audit-cell">${esc(p.catatan || "-")}<div class="audit-time">${esc(p.dicatat_oleh || "-")} • ${esc(p.waktu_input || "")}</div></td>
           </tr>
         `).join("")
-      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data di sheet Log_Pembelian.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data log pengisian.</td></tr>`;
 
     loadingEl.style.display = "none";
   } catch (err) {
@@ -1999,7 +2022,7 @@ refreshData();
                 <td>${esc(s.catatan || "-")}</td>
               </tr>
             `).join("")
-          : `<tr><td colspan="9" class="center">Tidak ada log penjualan pada periode ini.</td></tr>`;
+          : `<tr><td colspan="9" class="center">Tidak ada log pengiriman pada periode ini.</td></tr>`;
 
         const purchaseRowsHtml = purchases.length
           ? purchases.map((p, idx) => `
@@ -2014,12 +2037,12 @@ refreshData();
                 <td>${esc(p.catatan || "-")}</td>
               </tr>
             `).join("")
-          : `<tr><td colspan="8" class="center">Tidak ada log pembelian/pengisian pada periode ini.</td></tr>`;
+          : `<tr><td colspan="8" class="center">Tidak ada log pengisian pada periode ini.</td></tr>`;
 
         return `
-          <div class="section-banner">I. LOG TRANSAKSI PENJUALAN &amp; PEMBELIAN</div>
+          <div class="section-banner">I. LOG TRANSAKSI PENGIRIMAN &amp; PENGISIAN</div>
 
-          <h4 style="margin-bottom:4px;">1A. Log Transaksi Penjualan / Pengiriman (${sales.length} Transaksi)</h4>
+          <h4 style="margin-bottom:4px;">1A. Log Transaksi Pengiriman (${sales.length} Transaksi)</h4>
           <table>
             <thead>
               <tr>
@@ -2037,7 +2060,7 @@ refreshData();
             <tbody>${salesRowsHtml}</tbody>
             <tfoot>
               <tr>
-                <th colspan="5" class="right">TOTAL PENJUALAN / PENGIRIMAN</th>
+                <th colspan="5" class="right">TOTAL PENGIRIMAN</th>
                 <th class="right">${totalKeluar}</th>
                 <th class="right">TOTAL MASUK</th>
                 <th class="right">${totalMasuk}</th>
@@ -2046,7 +2069,7 @@ refreshData();
             </tfoot>
           </table>
 
-          <h4 style="margin-top:18px;margin-bottom:4px;">1B. Log Transaksi Pembelian &amp; Pengisian (${purchases.length} Transaksi)</h4>
+          <h4 style="margin-top:18px;margin-bottom:4px;">1B. Log Transaksi Pengisian (${purchases.length} Transaksi)</h4>
           <table>
             <thead>
               <tr>
@@ -2063,7 +2086,7 @@ refreshData();
             <tbody>${purchaseRowsHtml}</tbody>
             <tfoot>
               <tr>
-                <th colspan="6" class="right">TOTAL PEMBELIAN &amp; PENGISIAN</th>
+                <th colspan="6" class="right">TOTAL PENGISIAN</th>
                 <th class="right">${totalPurchaseQty}</th>
                 <th></th>
               </tr>
@@ -2190,7 +2213,7 @@ refreshData();
       let bodyHtml = "";
 
       if (type === "transaksi") {
-        title = "LAPORAN LOG TRANSAKSI PENJUALAN & PEMBELIAN";
+        title = "LAPORAN LOG TRANSAKSI PENGIRIMAN & PENGISIAN";
         bodyHtml = buildTransactionLogHtml();
       } else if (type === "stok") {
         title = "RINGKASAN LAPORAN STOK TABUNG";
@@ -2390,19 +2413,45 @@ refreshData();
     const task = pendingDeliveries.find(p => p.pending_id === pendingId);
     if (!task) return;
     const isLpg = task.mode === "lpg";
+    const isRefillReturn = task.source_type === "refill_return";
     document.getElementById("completeRefillPendingId").value = task.pending_id;
+    document.getElementById("completeRefillPendingSourceType").value = task.source_type || "refill_out";
     document.getElementById("completeRefillPendingDate").value = getTodayIso();
     document.getElementById("completeRefillPendingDocNo").value = task.no_sj_inv || "";
     document.getElementById("completeRefillPendingNotes").value = "";
     document.getElementById("completeRefillPendingError").style.display = "none";
 
+    const titleEl = document.getElementById("completeRefillPendingTitle");
+    const dateLbl = document.getElementById("completeRefillPendingDateLabel");
+    const notesLbl = document.getElementById("completeRefillPendingNotesLabel");
+    const notesInput = document.getElementById("completeRefillPendingNotes");
+    const submitBtn = document.getElementById("saveCompleteRefillPendingBtn");
+
+    if (isRefillReturn) {
+      if (titleEl) titleEl.textContent = "Tahap 2: Konfirmasi Terima Refill Sampai di Gudang";
+      if (dateLbl) dateLbl.textContent = "Tanggal Tiba di Gudang *";
+      if (notesLbl) notesLbl.textContent = "Catatan Tiba di Gudang";
+      if (notesInput) notesInput.placeholder = "cth. Tabung isian sudah tiba dan diturunkan di gudang";
+      if (submitBtn) submitBtn.textContent = "Sampai di Gudang (→ Isian Di Gudang)";
+    } else {
+      if (titleEl) titleEl.textContent = "Tahap 2: Konfirmasi Sampai di Pengisian";
+      if (dateLbl) dateLbl.textContent = "Tanggal Tiba di Pengisian *";
+      if (notesLbl) notesLbl.textContent = "Catatan Tiba di Pengisian";
+      if (notesInput) notesInput.placeholder = "cth. Tabung kosongan sudah diterima di stasiun pengisian";
+      if (submitBtn) submitBtn.textContent = "Sampai di Pengisian (→ Di Pengisian)";
+    }
+
     const detailOut = isLpg
       ? `LPG 50 kg sebanyak <strong>${task.qty_keluar} tabung</strong>`
       : `${task.qty_keluar} tabung (${(task.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")})`;
 
+    const stageSummaryLabel = isRefillReturn
+      ? "Tabung Dalam Perjalanan ke Gudang (Tahap 1):"
+      : "Tabung Dikirim Refill (Tahap 1):";
+
     document.getElementById("completeRefillPendingInfo").innerHTML =
       `<strong>Stasiun Pengisian:</strong> ${esc(task.supplier_stasiun || task.nama_relasi)} &bull; <strong>ID:</strong> ${esc(task.pending_id)}<br/>` +
-      `<strong>Tabung Dikirim Refill (Tahap 1):</strong> ${detailOut}`;
+      `<strong>${stageSummaryLabel}</strong> ${detailOut}`;
 
     refillCompModal?.classList.add("open");
   }
@@ -2413,10 +2462,12 @@ refreshData();
     e.preventDefault();
     const errEl = document.getElementById("completeRefillPendingError");
     const saveBtn = document.getElementById("saveCompleteRefillPendingBtn");
+    const sourceType = document.getElementById("completeRefillPendingSourceType").value;
+    const isRefillReturn = sourceType === "refill_return";
     errEl.style.display = "none";
 
     saveBtn.disabled = true;
-    saveBtn.textContent = "Menyelesaikan Refill...";
+    saveBtn.textContent = isRefillReturn ? "Menyimpan Tiba di Gudang..." : "Menyelesaikan Refill...";
     try {
       const res = await postToSheet({
         action: "complete_pending_delivery",
@@ -2437,13 +2488,19 @@ refreshData();
       await refreshData();
       renderPendingCards();
       if (!pendingDeliveries.length) listModal.classList.remove("open");
-      showToast(`Pengisian/refill selesai (${res.qty_keluar} tabung isian masuk gudang) & tercatat di Log Pembelian.`);
+      if (isRefillReturn) {
+        showToast(`Konfirmasi tiba di gudang berhasil (${res.qty_masuk} tabung Isian Di Gudang) & tercatat di Log Pengisian.`);
+      } else {
+        showToast(`Konfirmasi tiba di pengisian berhasil (${res.qty_keluar} tabung di stasiun pengisian) & tercatat di Log Pengisian.`);
+      }
     } catch (err) {
-      errEl.textContent = "Gagal menyelesaikan refill: " + err.message;
+      errEl.textContent = "Gagal konfirmasi tahap 2: " + err.message;
       errEl.style.display = "block";
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = "Selesaikan Refill (→ Isian Di Gudang)";
+      saveBtn.textContent = isRefillReturn
+        ? "Sampai di Gudang (→ Isian Di Gudang)"
+        : "Sampai di Pengisian (→ Di Pengisian)";
     }
   });
 
@@ -2455,27 +2512,38 @@ refreshData();
     listContainer.innerHTML = pendingDeliveries.map(p => {
       const isLpg = p.mode === "lpg";
       const isRefillOut = p.source_type === "refill_out";
+      const isRefillReturn = p.source_type === "refill_return";
       const itemsText = isLpg
-        ? `<strong>LPG 50 kg:</strong> ${esc(p.qty_keluar)} tabung ${isRefillOut ? "dikirim refill" : "isian keluar"}`
+        ? `<strong>LPG 50 kg:</strong> ${esc(p.qty_keluar)} tabung ${isRefillOut ? "dikirim refill" : (isRefillReturn ? "isian dalam perjalanan ke gudang" : "isian keluar")}`
         : `<strong>${esc(p.qty_keluar)} Tabung:</strong> ${(p.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")}`;
 
       const badgeHtml = isRefillOut
         ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Kirim Refill Pending</span>`
-        : (p.source_type === "refill_direct"
-            ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Langsung dari Refill${p.supplier_stasiun ? `: ${esc(p.supplier_stasiun)}` : ""}</span>`
-            : "");
+        : (isRefillReturn
+            ? `<span class="badge loc-Di-Gudang" style="margin-left:4px;">Terima Refill di Jalan (Pengisian &rarr; Gudang)</span>`
+            : (p.source_type === "refill_direct"
+                ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Langsung dari Refill${p.supplier_stasiun ? `: ${esc(p.supplier_stasiun)}` : ""}</span>`
+                : ""));
 
       const completeBtnHtml = isRefillOut
-        ? `<button type="button" class="btn btn-tx-purchase btn-sm" data-complete-refill-pending="${esc(p.pending_id)}">Selesaikan Refill</button>`
-        : `<button type="button" class="btn btn-tx-sales btn-sm" data-complete-pending="${esc(p.pending_id)}">Selesaikan</button>`;
+        ? `<button type="button" class="btn btn-tx-purchase btn-sm" data-complete-refill-pending="${esc(p.pending_id)}">Sampai di Pengisian</button>`
+        : (isRefillReturn
+            ? `<button type="button" class="btn btn-tx-purchase btn-sm" data-complete-refill-pending="${esc(p.pending_id)}">Sampai di Gudang</button>`
+            : `<button type="button" class="btn btn-tx-sales btn-sm" data-complete-pending="${esc(p.pending_id)}">Selesaikan</button>`);
 
-      const cancelLabel = isRefillOut ? "Batal & Kembali ke Gudang" : "Batalkan";
+      const cancelLabel = isRefillOut
+        ? "Batal & Kembali ke Gudang"
+        : (isRefillReturn ? "Batal (Tetap di Pengisian)" : "Batalkan");
+
+      const titleDisplay = isRefillOut
+        ? (p.supplier_stasiun || p.nama_relasi)
+        : (isRefillReturn ? `${p.supplier_stasiun || p.nama_relasi} → Gudang` : p.nama_relasi);
 
       return `
         <div class="pending-card">
           <div class="pending-card-info">
-            <div class="pending-card-title">${esc(isRefillOut ? (p.supplier_stasiun || p.nama_relasi) : p.nama_relasi)} ${badgeHtml} ${p.no_sj_inv ? `• <span style="color:#2563eb;">${esc(p.no_sj_inv)}</span>` : ""}</div>
-            <div class="pending-card-meta">Tgl Kirim: ${esc(p.tanggal)} • Dibuat oleh ${esc(p.dibuat_oleh || "-")} (${esc(p.waktu_buat || "")})</div>
+            <div class="pending-card-title">${esc(titleDisplay)} ${badgeHtml} ${p.no_sj_inv ? `• <span style="color:#2563eb;">${esc(p.no_sj_inv)}</span>` : ""}</div>
+            <div class="pending-card-meta">Tgl Berangkat: ${esc(p.tanggal)} • Dibuat oleh ${esc(p.dibuat_oleh || "-")} (${esc(p.waktu_buat || "")})</div>
             <div class="pending-card-items">${itemsText}</div>
             ${p.catatan ? `<div class="note-subtext" style="margin-top:4px;">Catatan: ${esc(p.catatan)}</div>` : ""}
           </div>
@@ -2628,13 +2696,13 @@ refreshData();
       await refreshData();
       renderPendingCards();
       if (!pendingDeliveries.length) listModal.classList.remove("open");
-      showToast(`Pengiriman selesai (${res.qty_keluar} keluar, ${res.qty_masuk} masuk) & tercatat di Log Penjualan.`);
+      showToast(`Pengiriman selesai (${res.qty_keluar} keluar, ${res.qty_masuk} masuk) & tercatat di Log Pengiriman.`);
     } catch (err) {
       errEl.textContent = "Gagal menyelesaikan pengiriman: " + err.message;
       errEl.style.display = "block";
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = "Selesaikan & Masuk Log Penjualan";
+      saveBtn.textContent = "Selesaikan & Masuk Log Pengiriman";
     }
   });
 })();
@@ -2790,14 +2858,14 @@ refreshData();
             const gasLabel = extractGasLabel(s.tabung_keluar_isian, s.tabung_masuk_kosongan);
             return `${idx + 1}. *${s.nama_relasi}* *${gasLabel}* *${s.qty_keluar || 0}* - Kosongan: *${s.qty_masuk || 0}*`;
           }).join("\n")
-        : "- Belum ada transaksi penjualan selesai hari ini";
+        : "- Belum ada transaksi pengiriman selesai hari ini";
 
       // 2. Ringkasan Pembelian / Refill Hari Ini
       const purchaseLines = todayPurchases.length
         ? todayPurchases.map((p, idx) => {
             return `${idx + 1}. *${p.supplier_stasiun}* *${p.jenis_gas || "-"}* *${p.qty_tabung || 0}* (${p.jenis_transaksi || "-"})`;
           }).join("\n")
-        : "- Belum ada transaksi pembelian/refill hari ini";
+        : "- Belum ada transaksi pengisian/refill hari ini";
 
       // Posisi Stok Akhir LPG 50 kg di Gudang
       const stLpg = lpgData.stock || {};
@@ -2809,10 +2877,10 @@ refreshData();
         `*PT ENERGI INDOGAS NUSANTARA*`,
         `Tanggal: *${formatIndoDate(targetDate)}*`,
         ``,
-        `*1. PENJUALAN / PENGIRIMAN HARI INI*`,
+        `*1. PENGIRIMAN HARI INI*`,
         salesLines,
         ``,
-        `*2. PEMBELIAN / REFILL HARI INI*`,
+        `*2. PENGISIAN / REFILL HARI INI*`,
         purchaseLines,
         ``,
         `*STOK AKHIR LPG 50 KG DI GUDANG: ${lpgFilled + lpgEmpty} TBG (Isian: ${lpgFilled} | Kosong: ${lpgEmpty})*`      ].join("\n");
