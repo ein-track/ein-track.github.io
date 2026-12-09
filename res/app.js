@@ -40,6 +40,39 @@ function getTodayIso() {
   return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
 }
 
+function normalizeDateToIso(rawVal, fallbackVal = "") {
+  const tryParse = (val) => {
+    const s = String(val || "").trim();
+    if (!s) return "";
+    // 1. YYYY-MM-DD or YYYY/MM/DD (with optional time suffix)
+    let m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (m) {
+      return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    }
+    // 2. DD/MM/YYYY or DD-MM-YYYY (Indonesian / European format)
+    m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+    if (m) {
+      return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    }
+    // 3. Fallback Date.parse
+    const parsed = new Date(s);
+    if (!isNaN(parsed.getTime())) {
+      const offsetMs = parsed.getTimezoneOffset() * 60000;
+      return new Date(parsed.getTime() - offsetMs).toISOString().slice(0, 10);
+    }
+    return "";
+  };
+  return tryParse(rawVal) || tryParse(fallbackVal) || "";
+}
+
+function getTxChronoKey(row) {
+  const txIdDigits = String(row.tx_id || "").replace(/\D/g, "");
+  if (txIdDigits.length >= 14) return txIdDigits.slice(0, 14);
+  const w = String(row.waktu_input || "").trim();
+  if (w) return w;
+  return String(row.tx_id || "");
+}
+
 function isWarehouseLocation(loc) {
   const v = String(loc || "").trim().toLowerCase();
   return v === "di gudang" || v === "in warehouse";
@@ -1631,8 +1664,12 @@ async function openTransactionLogsModal() {
     const res = await fetch(`${apiUrl}${sep}resource=logs`);
     const data = await res.json();
 
-    const sales = Array.isArray(data.sales) ? data.sales : [];
-    const purchases = Array.isArray(data.purchases) ? data.purchases : [];
+    const sales = (Array.isArray(data.sales) ? data.sales : [])
+      .map(s => ({ ...s, _isoDate: normalizeDateToIso(s.tanggal, s.waktu_input) }))
+      .sort((a, b) => b._isoDate.localeCompare(a._isoDate) || getTxChronoKey(b).localeCompare(getTxChronoKey(a)));
+    const purchases = (Array.isArray(data.purchases) ? data.purchases : [])
+      .map(p => ({ ...p, _isoDate: normalizeDateToIso(p.tanggal, p.waktu_input) }))
+      .sort((a, b) => b._isoDate.localeCompare(a._isoDate) || getTxChronoKey(b).localeCompare(getTxChronoKey(a)));
 
     document.getElementById("salesLogCount").textContent = sales.length;
     document.getElementById("purchaseLogCount").textContent = purchases.length;
@@ -1980,26 +2017,22 @@ refreshData();
     try {
       const apiUrl = getApiUrl();
       const sep = apiUrl.includes("?") ? "&" : "?";
-      const res = await fetch(`${apiUrl}${sep}resource=logs`);
+      const res = await fetch(`${apiUrl}${sep}resource=logs&_ts=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
 
       const sales = (Array.isArray(data.sales) ? data.sales : [])
-        .filter(s => {
-          const d = String(s.tanggal || "").slice(0, 10);
-          return d >= startStr && d <= endStr;
-        })
-        .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.tx_id || "").localeCompare(String(b.tx_id || "")));
+        .map(s => ({ ...s, _isoDate: normalizeDateToIso(s.tanggal, s.waktu_input) }))
+        .filter(s => s._isoDate && s._isoDate >= startStr && s._isoDate <= endStr)
+        .sort((a, b) => a._isoDate.localeCompare(b._isoDate) || getTxChronoKey(a).localeCompare(getTxChronoKey(b)));
 
       const purchases = (Array.isArray(data.purchases) ? data.purchases : [])
-        .filter(p => {
-          const d = String(p.tanggal || "").slice(0, 10);
-          return d >= startStr && d <= endStr;
-        })
-        .sort((a, b) => String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.tx_id || "").localeCompare(String(b.tx_id || "")));
+        .map(p => ({ ...p, _isoDate: normalizeDateToIso(p.tanggal, p.waktu_input) }))
+        .filter(p => p._isoDate && p._isoDate >= startStr && p._isoDate <= endStr)
+        .sort((a, b) => a._isoDate.localeCompare(b._isoDate) || getTxChronoKey(a).localeCompare(getTxChronoKey(b)));
 
       const fmtDate = (iso) => {
-        const clean = String(iso || "").slice(0, 10);
-        return clean.includes("-") ? clean.split("-").reverse().join("/") : (clean || "-");
+        const clean = normalizeDateToIso(iso);
+        return clean ? clean.split("-").reverse().join("/") : (String(iso || "").trim() || "-");
       };
 
       // Bagian 1: Log Transaksi (Penjualan & Pembelian/Refill)
@@ -2833,14 +2866,14 @@ refreshData();
     try {
       const apiUrl = getApiUrl();
       const sep = apiUrl.includes("?") ? "&" : "?";
-      const res = await fetch(`${apiUrl}${sep}resource=logs`);
+      const res = await fetch(`${apiUrl}${sep}resource=logs&_ts=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
 
       const todaySales = (Array.isArray(data.sales) ? data.sales : []).filter(s =>
-        String(s.tanggal || "").slice(0, 10) === targetDate
+        normalizeDateToIso(s.tanggal, s.waktu_input) === targetDate
       );
       const todayPurchases = (Array.isArray(data.purchases) ? data.purchases : []).filter(p =>
-        String(p.tanggal || "").slice(0, 10) === targetDate
+        normalizeDateToIso(p.tanggal, p.waktu_input) === targetDate
       );
 
       function extractGasLabel(outStr, inStr) {
