@@ -7,6 +7,7 @@ const GOOGLE_CLIENT_ID = "503622156900-croba059bg083vs923bokhi2o04dvt2q.apps.goo
 const AUTH_SESSION_KEY = "gas_tracker_google_session_v6";
 
 let allCylinders = [];
+let archivedCylinders = [];
 let lpgData = {
   stock: { gudang_isian: 0, gudang_kosong: 0, dipinjam_relasi: 0, titipan_pinjam_luar: 0, total_aset: 0 },
   loans: [],
@@ -81,6 +82,28 @@ function isWarehouseLocation(loc) {
 function normalizeOwnership(val) {
   const upper = String(val || "").trim().toUpperCase();
   return upper === "MILIK RELASI" ? "MILIK RELASI" : "ASET";
+}
+
+function normalizeCapacityOption(val) {
+  const raw = String(val || "").trim();
+  if (!raw) return "";
+  const compact = raw.toLowerCase().replace(/\s+/g, "").replace(/m³/g, "m3");
+  const map = {
+    "1m3": "1m3",
+    "1.5m3": "1.5m3",
+    "6m3": "6m3",
+    "7m3": "7m3",
+    "10m3": "10m3",
+    "40l": "40L"
+  };
+  return map[compact] || raw;
+}
+
+function getPurityBadgeHtml(purity) {
+  const p = String(purity || "").trim();
+  if (!p) return "";
+  const slug = p.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return `<span class="purity-badge purity-${esc(slug)}">${esc(p)}</span>`;
 }
 
 function getOwnershipBadgeHtml(val) {
@@ -407,6 +430,7 @@ async function refreshData() {
       renderView();
     } else if (data && Array.isArray(data.cylinders)) {
       allCylinders = data.cylinders;
+      archivedCylinders = Array.isArray(data.archived_cylinders) ? data.archived_cylinders : [];
       if (data.lpg) {
         lpgData = {
           stock: data.lpg.stock || lpgData.stock,
@@ -486,14 +510,27 @@ function renderView() {
   const ownFilter = document.getElementById("ownershipFilter").value;
   const loc = document.getElementById("locationFilter").value;
   const gas = document.getElementById("gasFilter").value;
+  const purityFltr = document.getElementById("purityFilter") ? document.getElementById("purityFilter").value : "";
   const st = document.getElementById("statusFilter").value;
+  const includeArchive = Boolean(document.getElementById("includeArchiveToggle")?.checked);
 
-  const filtered = allCylinders
+  const archiveCountPill = document.getElementById("archiveCountPill");
+  if (archiveCountPill) archiveCountPill.textContent = archivedCylinders.length;
+
+  const sourcePool = includeArchive
+    ? [
+        ...allCylinders.map(c => ({ ...c, _isArchived: false })),
+        ...archivedCylinders.map(c => ({ ...c, _isArchived: true }))
+      ]
+    : allCylinders.map(c => ({ ...c, _isArchived: false }));
+
+  const filtered = sourcePool
     .filter(item => {
       const itemOwn = normalizeOwnership(item.ownership);
       if (ownFilter && itemOwn !== ownFilter) return false;
       if (loc && item.location !== loc) return false;
       if (gas && item.gas_type !== gas) return false;
+      if (purityFltr && String(item.purity || "").trim() !== purityFltr) return false;
       if (st && item.status !== st) return false;
       if (q) {
         const hay = [
@@ -501,10 +538,14 @@ function renderView() {
           itemOwn,
           item.gas_type,
           item.capacity,
+          item.purity,
           item.location,
           isWarehouseLocation(item.location) ? "" : item.client_or_station,
           item.status,
           item.notes,
+          item.sold_to_relasi,
+          item.archive_notes,
+          item._isArchived ? "arsip archived jual putus" : "",
           item.updated_by
         ].join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
@@ -550,35 +591,55 @@ function renderView() {
   emptyState.style.display = "none";
 
   tbody.innerHTML = filtered.map(item => {
-    const locClass = "loc-" + String(item.location || "Di Gudang").replace(/\s+/g, "-");
-    const noteHtml = item.notes ? `<div class="note-subtext">${esc(item.notes)}</div>` : "";
+    const isArch = Boolean(item._isArchived);
+    const locLabel = isArch ? "Diarsipkan (Jual Putus)" : (item.location || "Di Gudang");
+    const locClass = isArch ? "loc-Diarsipkan" : ("loc-" + String(locLabel).replace(/\s+/g, "-"));
+    const combinedNote = isArch
+      ? [item.sold_to_relasi ? `Pembeli: ${item.sold_to_relasi}` : "", item.archive_notes, item.notes].filter(Boolean).join(" • ")
+      : item.notes;
+    const noteHtml = combinedNote ? `<div class="note-subtext">${esc(combinedNote)}</div>` : "";
     const editorName = item.updated_by ? esc(item.updated_by) : "-";
     const updatedTime = item.updated_at ? `<div class="audit-time">${esc(item.updated_at)}</div>` : "";
-    const clientDisplay = isWarehouseLocation(item.location) ? "-" : esc(item.client_or_station || "-");
-    const editDeleteBtns = loggedIn
-      ? `<button class="btn btn-outline btn-sm" type="button" data-edit-id="${esc(item.id)}">Edit</button>
-         <button class="btn btn-danger btn-sm" type="button" data-delete-id="${esc(item.id)}">Hapus</button>`
-      : "";
+    const clientDisplay = isArch
+      ? esc(item.sold_to_relasi || item.client_or_station || "-")
+      : (isWarehouseLocation(item.location) ? "-" : esc(item.client_or_station || "-"));
+
+    const actionBtns = isArch
+      ? (loggedIn
+          ? `<button class="btn btn-outline btn-sm" type="button" data-arch-history-num="${esc(item.cylinder_number)}">Riwayat</button>
+             <button class="btn btn-archive btn-sm" type="button" data-restore-num="${esc(item.cylinder_number)}">Pulihkan (Milik Relasi)</button>`
+          : `<button class="btn btn-outline btn-sm" type="button" data-arch-history-num="${esc(item.cylinder_number)}">Riwayat</button>`)
+      : `<button class="btn btn-outline btn-sm" type="button" data-history-id="${esc(item.id)}">Riwayat</button>
+         ${loggedIn
+            ? `<button class="btn btn-outline btn-sm" type="button" data-edit-id="${esc(item.id)}">Edit</button>
+               <button class="btn btn-archive btn-sm" type="button" data-archive-id="${esc(item.id)}">Arsipkan</button>
+               <button class="btn btn-danger btn-sm" type="button" data-delete-id="${esc(item.id)}">Hapus</button>`
+            : ""}`;
 
     return `
-      <tr>
+      <tr class="${isArch ? "row-archived" : ""}">
         <td>
           <div class="cyl-cell-wrap">
             <span class="cyl-code">${esc(item.cylinder_number)}</span>
             ${getOwnershipBadgeHtml(item.ownership)}
           </div>
         </td>
-        <td><strong>${esc(item.gas_type)}</strong>${noteHtml}</td>
-        <td>${esc(item.capacity || "-")}</td>
-        <td><span class="badge ${esc(locClass)}">${esc(item.location)}</span></td>
+        <td>
+          <div class="flex items-center flex-wrap gap-1.5">
+            <strong>${esc(item.gas_type)}</strong>
+            ${getPurityBadgeHtml(item.purity)}
+          </div>
+          ${noteHtml}
+        </td>
+        <td>${esc(normalizeCapacityOption(item.capacity) || "-")}</td>
+        <td><span class="badge ${esc(locClass)}">${esc(locLabel)}</span></td>
         <td>${clientDisplay}</td>
         <td>${getStatusBadgeHtml(item.status)}</td>
         <td>${esc(item.last_inspection || "-")}</td>
         <td class="audit-cell">${editorName}${updatedTime}</td>
         <td>
           <div class="actions">
-            <button class="btn btn-outline btn-sm" type="button" data-history-id="${esc(item.id)}">Riwayat</button>
-            ${editDeleteBtns}
+            ${actionBtns}
           </div>
         </td>
       </tr>
@@ -586,27 +647,51 @@ function renderView() {
   }).join("");
 
   mobileList.innerHTML = filtered.map(item => {
-    const locClass = "loc-" + String(item.location || "Di Gudang").replace(/\s+/g, "-");
-    const clientDisplay = isWarehouseLocation(item.location) ? "-" : esc(item.client_or_station || "-");
-    const noteHtml = item.notes
-      ? `<div class="meta-item full"><span class="meta-label">Catatan</span>${esc(item.notes)}</div>`
-      : "";
-    const editDeleteBtns = loggedIn
-      ? `<button class="btn btn-outline btn-sm" type="button" data-edit-id="${esc(item.id)}">Edit</button>
-         <button class="btn btn-danger btn-sm" type="button" data-delete-id="${esc(item.id)}">Hapus</button>`
+    const isArch = Boolean(item._isArchived);
+    const locLabel = isArch ? "Diarsipkan (Jual Putus)" : (item.location || "Di Gudang");
+    const locClass = isArch ? "loc-Diarsipkan" : ("loc-" + String(locLabel).replace(/\s+/g, "-"));
+    const clientDisplay = isArch
+      ? esc(item.sold_to_relasi || item.client_or_station || "-")
+      : (isWarehouseLocation(item.location) ? "-" : esc(item.client_or_station || "-"));
+    const combinedNote = isArch
+      ? [item.sold_to_relasi ? `Pembeli: ${item.sold_to_relasi}` : "", item.archive_notes, item.notes].filter(Boolean).join(" • ")
+      : item.notes;
+    const noteHtml = combinedNote
+      ? `<div class="meta-item full"><span class="meta-label">Catatan</span>${esc(combinedNote)}</div>`
       : "";
 
+    const cardBtns = isArch
+      ? `<button class="btn btn-outline btn-sm" type="button" data-arch-history-num="${esc(item.cylinder_number)}">Riwayat</button>
+         ${loggedIn ? `<button class="btn btn-archive btn-sm" type="button" data-restore-num="${esc(item.cylinder_number)}">Pulihkan (Milik Relasi)</button>` : ""}`
+      : `<button class="btn btn-outline btn-sm" type="button" data-history-id="${esc(item.id)}">Riwayat</button>
+         ${loggedIn
+            ? `<button class="btn btn-outline btn-sm" type="button" data-edit-id="${esc(item.id)}">Edit</button>
+               <button class="btn btn-archive btn-sm" type="button" data-archive-id="${esc(item.id)}">Arsipkan</button>
+               <button class="btn btn-danger btn-sm" type="button" data-delete-id="${esc(item.id)}">Hapus</button>`
+            : ""}`;
+
     return `
-      <div class="cyl-card">
+      <div class="cyl-card ${isArch ? "cyl-card-archived" : ""}">
         <div class="cyl-card-top">
           <div class="cyl-cell-wrap">
             <span class="cyl-code">${esc(item.cylinder_number)}</span>
             ${getOwnershipBadgeHtml(item.ownership)}
           </div>
-          <span class="badge ${esc(locClass)}">${esc(item.location)}</span>
+          <span class="badge ${esc(locClass)}">${esc(locLabel)}</span>
         </div>
-        <div class="cyl-card-title">${esc(item.gas_type)} ${item.capacity ? `• ${esc(item.capacity)}` : ""}</div>
+        <div class="cyl-card-title flex items-center flex-wrap gap-1.5">
+          <span>${esc(item.gas_type)}</span>
+          ${getPurityBadgeHtml(item.purity)}
+        </div>
         <div class="cyl-card-meta">
+          <div class="meta-item">
+            <span class="meta-label">Ukuran</span>
+            <strong>${esc(normalizeCapacityOption(item.capacity) || "-")}</strong>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Purity</span>
+            ${item.purity ? getPurityBadgeHtml(item.purity) : "<span>-</span>"}
+          </div>
           <div class="meta-item">
             <span class="meta-label">Status</span>
             ${getStatusBadgeHtml(item.status)}
@@ -616,14 +701,13 @@ function renderView() {
             ${esc(item.last_inspection || "-")}
           </div>
           <div class="meta-item full">
-            <span class="meta-label">Relasi / Stasiun / Rak</span>
+            <span class="meta-label">${isArch ? "Pembeli (Jual Putus)" : "Relasi / Stasiun / Rak"}</span>
             ${clientDisplay}
           </div>
           ${noteHtml}
         </div>
         <div class="cyl-card-actions">
-          <button class="btn btn-outline btn-sm" type="button" data-history-id="${esc(item.id)}">Riwayat</button>
-          ${editDeleteBtns}
+          ${cardBtns}
         </div>
       </div>
     `;
@@ -664,17 +748,24 @@ function populateTransactionDatalists() {
   const outCandidates = allCylinders.filter(
     c => isWarehouseLocation(c.location) && String(c.status || "").toLowerCase() === "isian"
   );
-  document.getElementById("salesOutDatalist").innerHTML = outCandidates.map(c =>
-    `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)} (${esc(c.capacity || "-")})"></option>`
-  ).join("");
+  document.getElementById("salesOutDatalist").innerHTML = outCandidates.map(c => {
+    const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ") || "-";
+    return `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)} (${esc(spec)})"></option>`;
+  }).join("");
 
   // Datalist Tabung Masuk Kosongan (prioritas yang sedang di Relasi)
   const inCandidates = allCylinders.filter(
     c => c.location === "Di Relasi" || c.location === "Di Pelanggan"
   );
-  document.getElementById("salesInDatalist").innerHTML = inCandidates.map(c =>
-    `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)} • ${esc(c.client_or_station || "-")}"></option>`
-  ).join("");
+  const activeInOpts = inCandidates.map(c => {
+    const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ");
+    return `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""} • ${esc(c.client_or_station || "-")}"></option>`;
+  });
+  const archivedInOpts = archivedCylinders.map(c => {
+    const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ");
+    return `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""} [ARSIP • MILIK RELASI]"></option>`;
+  });
+  document.getElementById("salesInDatalist").innerHTML = [...activeInOpts, ...archivedInOpts].join("");
 
   // Datalist Pembelian / Refill berdasarkan jenis transaksi
   const pType = document.getElementById("purchaseType").value;
@@ -684,9 +775,10 @@ function populateTransactionDatalists() {
   } else if (pType === "Terima Refill" || pType === "Terima Refill Langsung Relasi") {
     pCandidates = allCylinders.filter(c => c.location === "Di Pengisian" || c.location === "Di Stasiun Pengisian");
   }
-  document.getElementById("purchaseDatalist").innerHTML = pCandidates.map(c =>
-    `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)} (${esc(c.location)})"></option>`
-  ).join("");
+  document.getElementById("purchaseDatalist").innerHTML = pCandidates.map(c => {
+    const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ");
+    return `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""} • ${esc(c.location)}"></option>`;
+  }).join("");
 }
 
 function renderTxChips(list, containerId, qtyId, listKey) {
@@ -696,14 +788,17 @@ function renderTxChips(list, containerId, qtyId, listKey) {
     el.innerHTML = "";
     return;
   }
-  el.innerHTML = list.map((item, idx) => `
+  el.innerHTML = list.map((item, idx) => {
+    const chipSpec = [item.gas_type, normalizeCapacityOption(item.capacity), item.purity].filter(Boolean).join(" • ");
+    return `
     <span class="tx-chip ${item.isNew ? "tx-chip-new" : ""}">
       <strong>${esc(item.cylinder_number)}</strong>
-      <span>(${esc(item.gas_type)}${item.capacity ? " • " + esc(item.capacity) : ""})</span>
+      <span>(${esc(chipSpec)})</span>
       ${item.isNew ? `<span class="tx-chip-badge">BARU • ${esc(item.ownership)}</span>` : ""}
       <button type="button" class="tx-chip-remove" data-remove-list="${listKey}" data-remove-idx="${idx}" title="Hapus">&times;</button>
     </span>
-  `).join("");
+  `;
+  }).join("");
 }
 
 function renderAllTxChipLists() {
@@ -722,6 +817,8 @@ function openUnregisteredConfirmModal(cylNum, targetListKey) {
   document.getElementById("unregOwnership").value = "ASET";
   document.getElementById("unregGasType").value = "Oxygen (O2)";
   document.getElementById("unregCapacity").value = "";
+  if (document.getElementById("unregPurity")) document.getElementById("unregPurity").value = "";
+  if (document.getElementById("unregNotes")) document.getElementById("unregNotes").value = "";
   document.getElementById("unregisteredModal").classList.add("open");
 }
 
@@ -756,16 +853,33 @@ function addCylinderToTxList(rawInput, targetListKey) {
       cylinder_number: existingCyl.cylinder_number,
       ownership: normalizeOwnership(existingCyl.ownership),
       gas_type: existingCyl.gas_type,
-      capacity: existingCyl.capacity || "",
+      capacity: normalizeCapacityOption(existingCyl.capacity) || "",
+      purity: existingCyl.purity || "",
       isNew: false
     });
     renderAllTxChipLists();
     return true;
-  } else {
-    // Nomor tabung belum terdaftar -> buka popup konfirmasi penambahan tabung
-    openUnregisteredConfirmModal(cylNum, targetListKey);
+  }
+
+  const archivedCyl = archivedCylinders.find(c => c.cylinder_number.toLowerCase() === cylNum.toLowerCase());
+  if (archivedCyl) {
+    targetList.push({
+      cylinder_number: archivedCyl.cylinder_number,
+      ownership: "MILIK RELASI",
+      gas_type: archivedCyl.gas_type || "Oxygen (O2)",
+      capacity: normalizeCapacityOption(archivedCyl.capacity) || "",
+      purity: archivedCyl.purity || "",
+      isNew: false,
+      fromArchive: true
+    });
+    renderAllTxChipLists();
+    showToast(`Tabung arsip ${archivedCyl.cylinder_number} dikenali dan otomatis masuk sebagai MILIK RELASI.`);
     return true;
   }
+
+  // Nomor tabung belum terdaftar -> buka popup konfirmasi penambahan tabung
+  openUnregisteredConfirmModal(cylNum, targetListKey);
+  return true;
 }
 
 document.getElementById("unregCancelBtn").addEventListener("click", () => {
@@ -787,6 +901,8 @@ document.getElementById("unregConfirmBtn").addEventListener("click", () => {
     ownership: normalizeOwnership(document.getElementById("unregOwnership").value),
     gas_type: document.getElementById("unregGasType").value,
     capacity: document.getElementById("unregCapacity").value.trim(),
+    purity: document.getElementById("unregPurity") ? document.getElementById("unregPurity").value.trim() : "",
+    notes: document.getElementById("unregNotes") ? document.getElementById("unregNotes").value.trim() : "",
     isNew: true
   });
 
@@ -824,8 +940,13 @@ function setSalesTxMode(mode) {
 function updateSalesLpgLoanPreview() {
   const outQty = Math.max(0, parseInt(document.getElementById("salesLpgOutQty").value, 10) || 0);
   const inQty = Math.max(0, parseInt(document.getElementById("salesLpgInQty").value, 10) || 0);
+  const isJualPutus = Boolean(document.getElementById("salesJualPutusCheck")?.checked);
   const diff = outQty - inQty;
   const previewEl = document.getElementById("salesLpgLoanPreview");
+  if (isJualPutus) {
+    previewEl.textContent = `JUAL PUTUS LPG 50 kg (${outQty} tabung): Gudang Isian & Aset Bersih berkurang permanen (tidak dicatat sebagai pinjaman relasi).`;
+    return;
+  }
   if (diff > 0) {
     previewEl.textContent = `Relasi PINJAM tabung LPG 50 kg sebanyak +${diff} tabung (kirim ${outQty}, tarik kosong ${inQty}).`;
   } else if (diff < 0) {
@@ -865,6 +986,8 @@ function syncSalesLpgActionMode() {
   const lpgPreview = document.getElementById("salesLpgLoanPreview");
   const saveBtn = document.getElementById("saveSalesBtn");
 
+  const jualPutusRow = document.getElementById("salesJualPutusRow");
+  if (jualPutusRow) jualPutusRow.style.display = isTitipan ? "none" : "flex";
   if (regFields) regFields.style.display = isTitipan ? "none" : "block";
   if (titipFields) titipFields.style.display = isTitipan ? "block" : "none";
   if (stageBox) stageBox.style.display = isTitipan ? "none" : "grid";
@@ -976,6 +1099,9 @@ document.getElementById("salesLpgInQty").addEventListener("input", () => {
   updateSalesLpgLoanPreview();
   validateSalesSubmitState();
 });
+document.getElementById("salesJualPutusCheck")?.addEventListener("change", () => {
+  syncSalesStageVisibility();
+});
 
 // Buka Modal Penjualan
 document.getElementById("salesTxBtn").addEventListener("click", () => {
@@ -989,6 +1115,9 @@ document.getElementById("salesTxBtn").addEventListener("click", () => {
     }
     if (document.getElementById("salesLpgTitipanQty")) {
       document.getElementById("salesLpgTitipanQty").value = "1";
+    }
+    if (document.getElementById("salesJualPutusCheck")) {
+      document.getElementById("salesJualPutusCheck").checked = false;
     }
     document.getElementById("salesLpgOutQty").value = "0";
     document.getElementById("salesLpgInQty").value = "0";
@@ -1095,11 +1224,13 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
     saveBtn.disabled = true;
     saveBtn.textContent = "Menyimpan Pengiriman Pending...";
     try {
+      const isJualPutus = Boolean(document.getElementById("salesJualPutusCheck")?.checked);
       const payloadTx = {
         mode: salesTxMode,
         tanggal: document.getElementById("salesDate").value,
         no_sj_inv: document.getElementById("salesDocNo").value.trim(),
         nama_relasi: clientName,
+        is_jual_putus: isJualPutus,
         catatan: document.getElementById("salesNotes").value.trim()
       };
 
@@ -1177,6 +1308,7 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
           tanggal: document.getElementById("salesDate").value,
           no_sj_inv: document.getElementById("salesDocNo").value.trim(),
           nama_relasi: clientName,
+          is_jual_putus: Boolean(document.getElementById("salesJualPutusCheck")?.checked),
           qty_keluar: qtyOut,
           qty_masuk: qtyIn,
           incoming_dest: incomingDest,
@@ -1228,6 +1360,7 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
         tanggal: document.getElementById("salesDate").value,
         no_sj_inv: document.getElementById("salesDocNo").value.trim(),
         nama_relasi: clientName,
+        is_jual_putus: Boolean(document.getElementById("salesJualPutusCheck")?.checked),
         incoming_dest: incomingDest,
         incoming_station: incomingStation,
         catatan: document.getElementById("salesNotes").value.trim(),
@@ -1249,7 +1382,8 @@ document.getElementById("salesForm").addEventListener("submit", async (e) => {
     document.getElementById("salesModal").classList.remove("open");
     await refreshData();
     const newInfo = res.auto_created ? ` (${res.auto_created} tabung baru didaftarkan)` : "";
-    showToast(`Pengiriman dicatat (${res.qty_keluar} keluar, ${res.qty_masuk} masuk)${newInfo}`);
+    const archInfo = res.archived_count ? ` • ${res.archived_count} tabung otomatis diarsipkan (Jual Putus)` : "";
+    showToast(`Pengiriman dicatat (${res.qty_keluar} keluar, ${res.qty_masuk} masuk)${newInfo}${archInfo}`);
   } catch (err) {
     errEl.textContent = "Gagal mencatat pengiriman: " + err.message;
     errEl.style.display = "block";
@@ -1352,7 +1486,7 @@ function syncPurchaseTypeHint() {
     lpgHintEl.textContent = "Tukar tabung: Stok Gudang Kosong berkurang & Gudang Isian bertambah";
   } else if (pType === "Kirim Refill") {
     subEl.textContent = "Tabung terpilih akan berubah menjadi Kosongan • Di Pengisian";
-    lpgHintEl.textContent = "Kirim tabung kosong gudang ke SPBE/agen (mendukung 2 tahap & batal kembali ke gudang)";
+    lpgHintEl.textContent = "Kirim tabung kosong ke SPBE/agen: mengurangi Gudang Kosong (Gudang Isian bertambah saat Terima Refill)";
   } else if (pType === "Terima Refill") {
     subEl.textContent = "Tabung terpilih akan berubah menjadi Isian • Di Gudang (atau terlacak di jalan jika 2 tahap)";
     lpgHintEl.textContent = "Terima tabung isian LPG 50 kg dari SPBE/agen menuju gudang (mendukung pelacakan di jalan 2 tahap)";
@@ -1650,29 +1784,94 @@ document.getElementById("purchaseForm").addEventListener("submit", async (e) => 
   }
 });
 
-// Modal Lihat Log Transaksi (Log_Penjualan & Log_Pembelian)
-async function openTransactionLogsModal() {
-  const modal = document.getElementById("logsModal");
+// Helper rentang 7 hari terakhir (hari ini - 6 hari s/d hari ini)
+function getLast7DaysRange() {
+  const endObj = new Date();
+  const startObj = new Date();
+  startObj.setDate(endObj.getDate() - 6);
+  const toLocalIso = (d) => {
+    const offsetMs = d.getTimezoneOffset() * 60000;
+    return new Date(d.getTime() - offsetMs).toISOString().slice(0, 10);
+  };
+  return { start: toLocalIso(startObj), end: toLocalIso(endObj) };
+}
+
+function formatIsoToIndoShort(isoStr) {
+  if (!isoStr) return "-";
+  const parts = String(isoStr).split("-");
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : isoStr;
+}
+
+let appliedLogStartDate = "";
+let appliedLogEndDate = "";
+
+function syncLogApplyButtonState() {
+  const applyBtn = document.getElementById("btnApplyLogFilter");
+  if (!applyBtn) return;
+  const curStart = document.getElementById("logStartDate")?.value || "";
+  const curEnd = document.getElementById("logEndDate")?.value || "";
+  const isChanged = (curStart !== appliedLogStartDate) || (curEnd !== appliedLogEndDate);
+  applyBtn.disabled = !isChanged;
+}
+
+// Memuat dan merender isi Log Transaksi sesuai filter tanggal (default 7 hari terakhir)
+async function fetchAndRenderTransactionLogs(startDateStr, endDateStr, modeLabel) {
   const loadingEl = document.getElementById("logsLoading");
-  modal.classList.add("open");
+  const badgeEl = document.getElementById("logFilterRangeBadge");
+  const applyBtn = document.getElementById("btnApplyLogFilter");
+
   loadingEl.style.display = "block";
   loadingEl.textContent = "Memuat riwayat transaksi dari Google Sheet...";
+  if (applyBtn) applyBtn.disabled = true;
+
+  if (badgeEl) {
+    if (modeLabel) {
+      badgeEl.textContent = modeLabel;
+    } else if (startDateStr && endDateStr) {
+      badgeEl.textContent = `Periode: ${formatIsoToIndoShort(startDateStr)} – ${formatIsoToIndoShort(endDateStr)}`;
+    } else if (startDateStr) {
+      badgeEl.textContent = `Mulai: ${formatIsoToIndoShort(startDateStr)}`;
+    } else if (endDateStr) {
+      badgeEl.textContent = `Sampai: ${formatIsoToIndoShort(endDateStr)}`;
+    } else {
+      badgeEl.textContent = "Periode: Semua Riwayat Transaksi";
+    }
+  }
 
   try {
     const apiUrl = getApiUrl();
     const sep = apiUrl.includes("?") ? "&" : "?";
-    const res = await fetch(`${apiUrl}${sep}resource=logs`);
+    const qs = new URLSearchParams({ resource: "logs", _ts: String(Date.now()) });
+    if (startDateStr) qs.set("start_date", startDateStr);
+    if (endDateStr) qs.set("end_date", endDateStr);
+
+    const res = await fetch(`${apiUrl}${sep}${qs.toString()}`, { cache: "no-store" });
     const data = await res.json();
 
     const sales = (Array.isArray(data.sales) ? data.sales : [])
       .map(s => ({ ...s, _isoDate: normalizeDateToIso(s.tanggal, s.waktu_input) }))
+      .filter(s => {
+        if (startDateStr && s._isoDate && s._isoDate < startDateStr) return false;
+        if (endDateStr && s._isoDate && s._isoDate > endDateStr) return false;
+        return true;
+      })
       .sort((a, b) => b._isoDate.localeCompare(a._isoDate) || getTxChronoKey(b).localeCompare(getTxChronoKey(a)));
+
     const purchases = (Array.isArray(data.purchases) ? data.purchases : [])
       .map(p => ({ ...p, _isoDate: normalizeDateToIso(p.tanggal, p.waktu_input) }))
+      .filter(p => {
+        if (startDateStr && p._isoDate && p._isoDate < startDateStr) return false;
+        if (endDateStr && p._isoDate && p._isoDate > endDateStr) return false;
+        return true;
+      })
       .sort((a, b) => b._isoDate.localeCompare(a._isoDate) || getTxChronoKey(b).localeCompare(getTxChronoKey(a)));
 
     document.getElementById("salesLogCount").textContent = sales.length;
     document.getElementById("purchaseLogCount").textContent = purchases.length;
+
+    const emptyRangeHint = (startDateStr || endDateStr)
+      ? "Tidak ada data transaksi pada rentang tanggal yang dipilih."
+      : "Belum ada data log transaksi.";
 
     document.getElementById("salesLogBody").innerHTML = sales.length
       ? sales.map(s => `
@@ -1685,7 +1884,53 @@ async function openTransactionLogsModal() {
             <td class="audit-cell">${esc(s.catatan || "-")}<div class="audit-time">${esc(s.dicatat_oleh || "-")} • ${esc(s.waktu_input || "")}</div></td>
           </tr>
         `).join("")
-      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data log pengiriman.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">${emptyRangeHint}</td></tr>`;
+
+    const salesMobileEl = document.getElementById("salesLogMobileBody");
+    if (salesMobileEl) {
+      salesMobileEl.innerHTML = sales.length
+        ? sales.map(s => {
+            const qtyOut = parseInt(s.qty_keluar, 10) || 0;
+            const qtyIn = parseInt(s.qty_masuk, 10) || 0;
+            const outItems = String(s.tabung_keluar_isian || "-").trim();
+            const inItems = String(s.tabung_masuk_kosongan || "-").trim();
+            const hasNote = s.catatan && String(s.catatan).trim() !== "-";
+            return `
+              <div class="tx-log-card">
+                <div class="tx-log-card-top">
+                  <div class="min-w-0">
+                    <div class="font-mono text-[11px] font-bold text-slate-700 truncate">${esc(s.tx_id || "-")}</div>
+                    <div class="text-[11px] text-slate-500">${esc(s.tanggal || "-")}${s.no_sj_inv && s.no_sj_inv !== "-" ? ` • <span class="font-semibold text-slate-700">${esc(s.no_sj_inv)}</span>` : ""}</div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <span class="badge status-isian !px-2 !py-0.5 !text-[11px]">Out: ${qtyOut}</span>
+                    <span class="badge status-kosongan !px-2 !py-0.5 !text-[11px]">In: ${qtyIn}</span>
+                  </div>
+                </div>
+                <div class="text-sm font-extrabold text-slate-900 leading-snug break-words">${esc(s.nama_relasi || "-")}</div>
+                <div class="tx-log-card-grid">
+                  ${(qtyOut > 0 || (outItems && outItems !== "-")) ? `
+                    <div class="tx-log-box tx-log-box-out">
+                      <div class="text-[10px] font-bold uppercase tracking-wider text-sky-700 mb-0.5">Keluar / Isian (${qtyOut})</div>
+                      <div>${esc(outItems)}</div>
+                    </div>
+                  ` : ""}
+                  ${(qtyIn > 0 || (inItems && inItems !== "-")) ? `
+                    <div class="tx-log-box tx-log-box-in">
+                      <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-0.5">Masuk / Kosongan (${qtyIn})</div>
+                      <div>${esc(inItems)}</div>
+                    </div>
+                  ` : ""}
+                </div>
+                <div class="tx-log-card-foot">
+                  ${hasNote ? `<div class="text-slate-700 font-medium mb-0.5">${esc(s.catatan)}</div>` : ""}
+                  <div>${esc(s.dicatat_oleh || "-")}${s.waktu_input ? ` • ${esc(s.waktu_input)}` : ""}</div>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="history-empty">${emptyRangeHint}</div>`;
+    }
 
     document.getElementById("purchaseLogBody").innerHTML = purchases.length
       ? purchases.map(p => `
@@ -1698,15 +1943,87 @@ async function openTransactionLogsModal() {
             <td class="audit-cell">${esc(p.catatan || "-")}<div class="audit-time">${esc(p.dicatat_oleh || "-")} • ${esc(p.waktu_input || "")}</div></td>
           </tr>
         `).join("")
-      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">Belum ada data log pengisian.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:#64748b;">${emptyRangeHint}</td></tr>`;
 
+    const purchaseMobileEl = document.getElementById("purchaseLogMobileBody");
+    if (purchaseMobileEl) {
+      purchaseMobileEl.innerHTML = purchases.length
+        ? purchases.map(p => {
+            const hasNote = p.catatan && String(p.catatan).trim() !== "-";
+            return `
+              <div class="tx-log-card">
+                <div class="tx-log-card-top">
+                  <div class="min-w-0">
+                    <div class="font-mono text-[11px] font-bold text-slate-700 truncate">${esc(p.tx_id || "-")}</div>
+                    <div class="text-[11px] text-slate-500">${esc(p.tanggal || "-")}${p.no_po_sj && p.no_po_sj !== "-" ? ` • <span class="font-semibold text-slate-700">${esc(p.no_po_sj)}</span>` : ""}</div>
+                  </div>
+                  <span class="badge loc-Di-Pengisian !px-2.5 !py-0.5 !text-[11px] shrink-0">Qty: ${esc(p.qty_tabung || "0")}</span>
+                </div>
+                <div class="text-sm font-extrabold text-slate-900 leading-snug break-words">${esc(p.supplier_stasiun || "-")}</div>
+                <div class="text-xs font-semibold text-amber-800 mt-0.5">${esc(p.jenis_transaksi || "-")}</div>
+                <div class="tx-log-card-grid">
+                  <div class="tx-log-box tx-log-box-refill">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-800 mb-0.5">Daftar Tabung</div>
+                    <div>${esc(p.daftar_tabung || "-")}</div>
+                  </div>
+                </div>
+                <div class="tx-log-card-foot">
+                  ${hasNote ? `<div class="text-slate-700 font-medium mb-0.5">${esc(p.catatan)}</div>` : ""}
+                  <div>${esc(p.dicatat_oleh || "-")}${p.waktu_input ? ` • ${esc(p.waktu_input)}` : ""}</div>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="history-empty">${emptyRangeHint}</div>`;
+    }
+
+    appliedLogStartDate = startDateStr || "";
+    appliedLogEndDate = endDateStr || "";
     loadingEl.style.display = "none";
   } catch (err) {
     loadingEl.textContent = "Gagal memuat log transaksi: " + err.message;
+  } finally {
+    syncLogApplyButtonState();
   }
 }
 
+// Modal Lihat Log Transaksi (First load: 7 hari terakhir agar ringan)
+async function openTransactionLogsModal() {
+  const modal = document.getElementById("logsModal");
+  modal.classList.add("open");
+
+  const range7 = getLast7DaysRange();
+  const startInput = document.getElementById("logStartDate");
+  const endInput = document.getElementById("logEndDate");
+  if (startInput) startInput.value = range7.start;
+  if (endInput) endInput.value = range7.end;
+  appliedLogStartDate = range7.start;
+  appliedLogEndDate = range7.end;
+  syncLogApplyButtonState();
+
+  await fetchAndRenderTransactionLogs(
+    range7.start,
+    range7.end,
+    `7 Hari Terakhir (${formatIsoToIndoShort(range7.start)} – ${formatIsoToIndoShort(range7.end)})`
+  );
+}
+
 document.getElementById("txLogsBtn").addEventListener("click", () => requireAuth(openTransactionLogsModal));
+
+document.getElementById("logStartDate")?.addEventListener("input", syncLogApplyButtonState);
+document.getElementById("logStartDate")?.addEventListener("change", syncLogApplyButtonState);
+document.getElementById("logEndDate")?.addEventListener("input", syncLogApplyButtonState);
+document.getElementById("logEndDate")?.addEventListener("change", syncLogApplyButtonState);
+
+document.getElementById("btnApplyLogFilter")?.addEventListener("click", () => {
+  const sVal = document.getElementById("logStartDate")?.value || "";
+  const eVal = document.getElementById("logEndDate")?.value || "";
+  if (sVal && eVal && sVal > eVal) {
+    showToast("Tanggal mulai tidak boleh melebihi tanggal akhir.");
+    return;
+  }
+  fetchAndRenderTransactionLogs(sVal, eVal, "");
+});
 document.getElementById("logsCloseBtn").addEventListener("click", () => {
   document.getElementById("logsModal").classList.remove("open");
 });
@@ -1738,7 +2055,22 @@ function openCylinderModal(item) {
       document.getElementById("cylinder_number").value = item.cylinder_number || "";
       document.getElementById("ownership").value = normalizeOwnership(item.ownership);
       document.getElementById("gas_type").value = item.gas_type || "Oxygen (O2)";
-      document.getElementById("capacity").value = item.capacity || "";
+      const capSelect = document.getElementById("capacity");
+      const normCap = normalizeCapacityOption(item.capacity);
+      // Remove any temporary legacy option from prior edit
+      Array.from(capSelect.options).forEach(opt => {
+        if (opt.dataset && opt.dataset.legacyOption === "true") opt.remove();
+      });
+      if (normCap && !Array.from(capSelect.options).some(opt => opt.value === normCap)) {
+        const legacyOpt = document.createElement("option");
+        legacyOpt.value = normCap;
+        legacyOpt.textContent = normCap;
+        legacyOpt.dataset.legacyOption = "true";
+        capSelect.appendChild(legacyOpt);
+      }
+      capSelect.value = normCap;
+      const puritySelect = document.getElementById("purity");
+      if (puritySelect) puritySelect.value = item.purity || "";
       document.getElementById("status").value = item.status || "Isian";
       document.getElementById("location").value = item.location || "Di Gudang";
       document.getElementById("client_or_station").value = isWarehouseLocation(item.location)
@@ -1749,8 +2081,13 @@ function openCylinderModal(item) {
     } else {
       document.getElementById("modalTitle").textContent = "Tambah Tabung Gas";
       document.getElementById("cylinderForm").reset();
+      const capSelectAdd = document.getElementById("capacity");
+      Array.from(capSelectAdd.options).forEach(opt => {
+        if (opt.dataset && opt.dataset.legacyOption === "true") opt.remove();
+      });
       document.getElementById("cylinderId").value = "";
       document.getElementById("ownership").value = "ASET";
+      if (document.getElementById("purity")) document.getElementById("purity").value = "";
       document.getElementById("location").value = "Di Gudang";
     }
     syncClientStationFieldVisibility();
@@ -1790,6 +2127,7 @@ function exportCsv() {
     "ownership",
     "gas_type",
     "capacity",
+    "purity",
     "status",
     "location",
     "client_or_station",
@@ -1896,6 +2234,7 @@ document.getElementById("cylinderForm").addEventListener("submit", async (e) => 
     ownership: normalizeOwnership(document.getElementById("ownership").value),
     gas_type: gasType,
     capacity: document.getElementById("capacity").value.trim(),
+    purity: document.getElementById("purity") ? document.getElementById("purity").value.trim() : "",
     status: document.getElementById("status").value,
     location: locationVal,
     client_or_station: clientVal,
@@ -1933,6 +2272,86 @@ document.getElementById("cylinderForm").addEventListener("submit", async (e) => 
   }
 });
 
+function openArchiveModal(item) {
+  requireAuth(() => {
+    document.getElementById("archiveCylinderId").value = item.id;
+    const spec = [item.gas_type, normalizeCapacityOption(item.capacity), item.purity].filter(Boolean).join(" • ");
+    document.getElementById("archiveCylinderSummary").textContent = `${item.cylinder_number} (${spec})`;
+    const defaultClient = !isWarehouseLocation(item.location) ? (item.client_or_station || "") : "";
+    document.getElementById("archiveSoldTo").value = defaultClient;
+    document.getElementById("archiveNotes").value = "";
+    document.getElementById("archiveFormError").style.display = "none";
+    document.getElementById("archiveModal").classList.add("open");
+  });
+}
+
+document.getElementById("archiveCancelBtn")?.addEventListener("click", () => {
+  document.getElementById("archiveModal")?.classList.remove("open");
+});
+
+document.getElementById("archiveForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("archiveCylinderId").value;
+  const soldTo = document.getElementById("archiveSoldTo").value.trim();
+  const archiveNotes = document.getElementById("archiveNotes").value.trim();
+  const errEl = document.getElementById("archiveFormError");
+  const confirmBtn = document.getElementById("archiveConfirmBtn");
+  errEl.style.display = "none";
+
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = "Mengarsipkan...";
+  try {
+    const res = await postToSheet({
+      action: "archive",
+      id: id,
+      sold_to_relasi: soldTo,
+      archive_notes: archiveNotes
+    });
+    if (res.unauthorized) {
+      signOutSession();
+      return;
+    }
+    if (res.error) {
+      errEl.textContent = res.error;
+      errEl.style.display = "block";
+      return;
+    }
+    document.getElementById("archiveModal").classList.remove("open");
+    await refreshData();
+    showToast(`Tabung ${res.cylinder_number || ""} dipindahkan ke arsip (Jual Putus).`);
+  } catch (err) {
+    errEl.textContent = "Gagal mengarsipkan: " + err.message;
+    errEl.style.display = "block";
+  } finally {
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = "Arsipkan Tabung";
+  }
+});
+
+function restoreArchivedCylinderByNum(cylNum) {
+  requireAuth(async () => {
+    if (!confirm(`Pulihkan tabung ${cylNum} dari arsip ke daftar aktif dengan status kepemilikan MILIK RELASI?`)) return;
+    try {
+      const res = await postToSheet({
+        action: "restore_archive",
+        cylinder_number: cylNum
+      });
+      if (res.unauthorized) {
+        signOutSession();
+        return;
+      }
+      if (res.error) {
+        showToast("Gagal memulihkan: " + res.error);
+        return;
+      }
+      await refreshData();
+      showToast(`Tabung ${cylNum} berhasil dipulihkan sebagai MILIK RELASI.`);
+    } catch (err) {
+      showToast("Kesalahan saat memulihkan: " + err.message);
+    }
+  });
+}
+
 function handleTableOrCardAction(e) {
   const historyId = e.target.getAttribute("data-history-id");
   if (historyId) {
@@ -1940,10 +2359,27 @@ function handleTableOrCardAction(e) {
     if (item) openHistoryModal(item);
     return;
   }
+  const archHistoryNum = e.target.getAttribute("data-arch-history-num");
+  if (archHistoryNum) {
+    const item = archivedCylinders.find(c => c.cylinder_number === archHistoryNum);
+    if (item) openHistoryModal(item);
+    return;
+  }
   const editId = e.target.getAttribute("data-edit-id");
   if (editId) {
     const item = allCylinders.find(c => Number(c.id) === Number(editId));
     if (item) openCylinderModal(item);
+    return;
+  }
+  const archiveId = e.target.getAttribute("data-archive-id");
+  if (archiveId) {
+    const item = allCylinders.find(c => Number(c.id) === Number(archiveId));
+    if (item) openArchiveModal(item);
+    return;
+  }
+  const restoreNum = e.target.getAttribute("data-restore-num");
+  if (restoreNum) {
+    restoreArchivedCylinderByNum(restoreNum);
     return;
   }
   const deleteId = e.target.getAttribute("data-delete-id");
@@ -1959,9 +2395,13 @@ document.getElementById("refreshBtn").addEventListener("click", refreshData);
 document.getElementById("exportBtn").addEventListener("click", exportCsv);
 
 document.getElementById("searchInput").addEventListener("input", renderView);
+document.getElementById("includeArchiveToggle")?.addEventListener("change", renderView);
 document.getElementById("ownershipFilter").addEventListener("change", renderView);
 document.getElementById("locationFilter").addEventListener("change", renderView);
 document.getElementById("gasFilter").addEventListener("change", renderView);
+if (document.getElementById("purityFilter")) {
+  document.getElementById("purityFilter").addEventListener("change", renderView);
+}
 document.getElementById("statusFilter").addEventListener("change", renderView);
 
 document.getElementById("resetFiltersBtn").addEventListener("click", () => {
@@ -1969,7 +2409,9 @@ document.getElementById("resetFiltersBtn").addEventListener("click", () => {
   document.getElementById("ownershipFilter").value = "";
   document.getElementById("locationFilter").value = "";
   document.getElementById("gasFilter").value = "";
+  if (document.getElementById("purityFilter")) document.getElementById("purityFilter").value = "";
   document.getElementById("statusFilter").value = "";
+  if (document.getElementById("includeArchiveToggle")) document.getElementById("includeArchiveToggle").checked = false;
   renderView();
 });
 
@@ -2239,6 +2681,106 @@ refreshData();
               </tr>
             </tbody>
           </table>
+
+          ${(() => {
+            const relasiMap = {};
+            const addRelasiEntry = (relasiName, gasLabel, qty, noteDetail) => {
+              const rName = String(relasiName || "").trim() || "Tanpa Nama Relasi";
+              const gName = String(gasLabel || "").trim() || "Lainnya";
+              const key = rName.toLowerCase() + "||" + gName.toLowerCase();
+              if (!relasiMap[key]) {
+                relasiMap[key] = {
+                  relasi: rName,
+                  gas: gName,
+                  qty: 0,
+                  details: []
+                };
+              }
+              relasiMap[key].qty += qty;
+              if (noteDetail) relasiMap[key].details.push(noteDetail);
+            };
+
+            // 1. Tabung bernomor seri yang sedang berada di Relasi saat laporan dibuat
+            const serialAtRelasi = allCylinders.filter(c => {
+              const loc = String(c.location || "").toLowerCase();
+              return loc === "di relasi" || loc === "di pelanggan";
+            });
+
+            const serialGrouped = {};
+            serialAtRelasi.forEach(c => {
+              const rName = String(c.client_or_station || "").trim() || "Tanpa Nama Relasi";
+              const gasBase = String(c.gas_type || "Lainnya").trim();
+              const purityTag = String(c.purity || "").trim();
+              const gasDisplay = purityTag ? `${gasBase} (${purityTag})` : gasBase;
+              const k = rName.toLowerCase() + "||" + gasDisplay.toLowerCase();
+              if (!serialGrouped[k]) {
+                serialGrouped[k] = { relasi: rName, gas: gasDisplay, aset: 0, milikRelasi: 0, total: 0 };
+              }
+              serialGrouped[k].total++;
+              if (normalizeOwnership(c.ownership) === "MILIK RELASI") {
+                serialGrouped[k].milikRelasi++;
+              } else {
+                serialGrouped[k].aset++;
+              }
+            });
+
+            Object.values(serialGrouped).forEach(g => {
+              const parts = [];
+              if (g.aset > 0) parts.push(`${g.aset} Aset`);
+              if (g.milikRelasi > 0) parts.push(`${g.milikRelasi} Milik Relasi`);
+              addRelasiEntry(g.relasi, g.gas, g.total, parts.join(", "));
+            });
+
+            // 2. Pinjaman tabung LPG 50 Kg yang sedang berada di Relasi saat laporan dibuat
+            (Array.isArray(lpgData.loans) ? lpgData.loans : []).forEach(l => {
+              const q = Number(l.qty_dipinjam) || 0;
+              if (q > 0) {
+                addRelasiEntry(l.nama_relasi, "LPG 50 Kg", q, "Pinjam Aset LPG");
+              }
+            });
+
+            const relasiEntries = Object.values(relasiMap).sort((a, b) =>
+              a.relasi.localeCompare(b.relasi, "id", { sensitivity: "base" }) ||
+              a.gas.localeCompare(b.gas, "id", { sensitivity: "base" })
+            );
+
+            const totalDiRelasi = relasiEntries.reduce((sum, item) => sum + item.qty, 0);
+
+            const relasiRowsHtml = relasiEntries.length
+              ? relasiEntries.map((item, idx) => `
+                  <tr>
+                    <td class="center">${idx + 1}</td>
+                    <td><strong>${esc(item.relasi)}</strong></td>
+                    <td>${esc(item.gas)}</td>
+                    <td class="right"><strong>${item.qty}</strong></td>
+                    <td>${esc(item.details.join(" • ") || "-")}</td>
+                  </tr>
+                `).join("")
+              : `<tr><td colspan="5" class="center">Tidak ada tabung yang sedang berada di relasi saat laporan dibuat.</td></tr>`;
+
+            return `
+              <h4 style="margin-top:16px;margin-bottom:4px;">${sectionPrefix === "II" ? "2D" : "D"}. Rincian Jumlah Tabung di Relasi Saat Laporan Dibuat (${totalDiRelasi} Tabung)</h4>
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:32px;" class="center">No</th>
+                    <th>Nama Relasi</th>
+                    <th>Jenis Gas</th>
+                    <th style="width:85px;" class="right">Jumlah Tabung</th>
+                    <th>Keterangan Kepemilikan</th>
+                  </tr>
+                </thead>
+                <tbody>${relasiRowsHtml}</tbody>
+                <tfoot>
+                  <tr>
+                    <th colspan="3" class="right">TOTAL TABUNG DI RELASI</th>
+                    <th class="right">${totalDiRelasi}</th>
+                    <th></th>
+                  </tr>
+                </tfoot>
+              </table>
+            `;
+          })()}
         `;
       };
 
@@ -2550,13 +3092,16 @@ refreshData();
         ? `<strong>LPG 50 kg:</strong> ${esc(p.qty_keluar)} tabung ${isRefillOut ? "dikirim refill" : (isRefillReturn ? "isian dalam perjalanan ke gudang" : "isian keluar")}`
         : `<strong>${esc(p.qty_keluar)} Tabung:</strong> ${(p.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")}`;
 
-      const badgeHtml = isRefillOut
+      const jualPutusBadge = p.is_jual_putus
+        ? `<span class="badge loc-Diarsipkan" style="margin-left:4px;">Jual Putus (Auto Arsip)</span>`
+        : "";
+      const badgeHtml = (isRefillOut
         ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Kirim Refill Pending</span>`
         : (isRefillReturn
             ? `<span class="badge loc-Di-Gudang" style="margin-left:4px;">Terima Refill di Jalan (Pengisian &rarr; Gudang)</span>`
             : (p.source_type === "refill_direct"
                 ? `<span class="badge loc-Di-Pengisian" style="margin-left:4px;">Langsung dari Refill${p.supplier_stasiun ? `: ${esc(p.supplier_stasiun)}` : ""}</span>`
-                : ""));
+                : ""))) + jualPutusBadge;
 
       const completeBtnHtml = isRefillOut
         ? `<button type="button" class="btn btn-tx-purchase btn-sm" data-complete-refill-pending="${esc(p.pending_id)}">Sampai di Pengisian</button>`
@@ -2609,9 +3154,12 @@ refreshData();
       ? `LPG 50 kg sebanyak <strong>${task.qty_keluar} tabung</strong>`
       : `${task.qty_keluar} tabung (${(task.outgoing || []).map(i => esc(i.cylinder_number)).join(", ")})`;
 
+    const jpInfoLine = task.is_jual_putus
+      ? `<br/><span style="color:#92400e;font-weight:700;">Mode Jual Putus: Tabung keluar otomatis dipindahkan ke arsip (MILIK RELASI) setelah selesai.</span>`
+      : "";
     document.getElementById("completePendingInfo").innerHTML =
       `<strong>Relasi:</strong> ${esc(task.nama_relasi)} &bull; <strong>ID:</strong> ${esc(task.pending_id)}<br/>` +
-      `<strong>Barang Keluar (Tahap 1):</strong> ${detailOut}`;
+      `<strong>Barang Keluar (Tahap 1):</strong> ${detailOut}${jpInfoLine}`;
 
     completeInList = [];
     renderAllTxChipLists();
@@ -2729,7 +3277,8 @@ refreshData();
       await refreshData();
       renderPendingCards();
       if (!pendingDeliveries.length) listModal.classList.remove("open");
-      showToast(`Pengiriman selesai (${res.qty_keluar} keluar, ${res.qty_masuk} masuk) & tercatat di Log Pengiriman.`);
+      const archDoneInfo = res.archived_count ? ` • ${res.archived_count} tabung otomatis masuk arsip (Jual Putus)` : "";
+      showToast(`Pengiriman selesai (${res.qty_keluar} keluar, ${res.qty_masuk} masuk)${archDoneInfo} & tercatat di Log Pengiriman.`);
     } catch (err) {
       errEl.textContent = "Gagal menyelesaikan pengiriman: " + err.message;
       errEl.style.display = "block";

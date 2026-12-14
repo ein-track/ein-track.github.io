@@ -298,10 +298,13 @@
     @apply bg-white border border-slate-200 text-slate-800 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap shadow-2xs;
   }
   .tx-input-row {
-    @apply flex gap-2;
+    @apply flex items-stretch gap-2 w-full min-w-0;
   }
   .tx-input-row input {
-    @apply flex-1 px-3.5 py-2 border border-slate-200 rounded-xl text-sm bg-white transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500;
+    @apply flex-1 min-w-0 w-full px-3 sm:px-3.5 py-2 border border-slate-200 rounded-xl text-sm bg-white transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500;
+  }
+  .tx-input-row .btn {
+    @apply shrink-0 whitespace-nowrap px-3;
   }
   .tx-chip-list {
     @apply flex flex-wrap gap-1.5 mt-2.5;
@@ -336,6 +339,57 @@
   }
   .history-empty {
     @apply text-center py-6 px-3 text-slate-500 text-sm bg-slate-50 rounded-xl border border-dashed border-slate-200;
+  }
+
+  
+  .purity-badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide uppercase border;
+  }
+  .purity-wg { @apply bg-slate-100 text-slate-700 border-slate-300; }
+  .purity-ig { @apply bg-sky-50 text-sky-700 border-sky-200; }
+  .purity-hp { @apply bg-indigo-50 text-indigo-700 border-indigo-200; }
+  .purity-uhp { @apply bg-purple-50 text-purple-700 border-purple-200; }
+  .purity-spesial { @apply bg-amber-50 text-amber-800 border-amber-200; }
+
+  
+  .btn-archive {
+    @apply bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100 hover:border-amber-400;
+  }
+  .loc-Diarsipkan {
+    @apply bg-amber-100 text-amber-900 border-amber-300;
+  }
+  .row-archived {
+    @apply bg-amber-50/35;
+  }
+  .cyl-card-archived {
+    @apply bg-amber-50/40 border-amber-300/80;
+  }
+
+  /* Mobile Transaction Log Cards */
+  .tx-log-card {
+    @apply bg-white border border-slate-200/90 rounded-2xl p-3.5 mb-2.5 shadow-2xs transition-all duration-150;
+    animation: fadeSlideIn 0.2s ease-out;
+  }
+  .tx-log-card-top {
+    @apply flex items-start justify-between gap-2 pb-2 mb-2 border-b border-slate-100;
+  }
+  .tx-log-card-grid {
+    @apply grid grid-cols-1 gap-2 mt-2;
+  }
+  .tx-log-box {
+    @apply rounded-xl px-3 py-2 border text-xs leading-snug break-words;
+  }
+  .tx-log-box-out {
+    @apply bg-sky-50/60 border-sky-200/80 text-slate-800;
+  }
+  .tx-log-box-in {
+    @apply bg-emerald-50/60 border-emerald-200/80 text-slate-800;
+  }
+  .tx-log-box-refill {
+    @apply bg-amber-50/60 border-amber-200/80 text-slate-800;
+  }
+  .tx-log-card-foot {
+    @apply mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed break-words;
   }
 
   /* Mobile Cylinder Cards */
@@ -416,10 +470,16 @@
     @apply px-3.5 py-2 border border-slate-200 rounded-xl text-sm sm:text-base bg-white text-slate-900 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500;
   }
   .modal-footer {
-    @apply mt-5 pt-3.5 border-t border-slate-100 flex justify-end gap-2;
+    @apply sticky bottom-2 sm:bottom-3 z-20 mt-5 flex justify-end gap-2 bg-transparent pointer-events-none;
   }
   .modal-footer .btn {
-    @apply flex-1 md:flex-initial;
+    @apply pointer-events-auto flex-1 md:flex-initial shadow-lg shadow-slate-900/15;
+  }
+  .modal-footer .btn-outline {
+    @apply bg-white/95 backdrop-blur-xs;
+  }
+  .modal-footer.modal-footer-float-close .btn {
+    @apply flex-initial rounded-full px-6 shadow-lg shadow-blue-600/30;
   }
 
   .error-banner {
