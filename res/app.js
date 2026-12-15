@@ -607,7 +607,7 @@ function renderView() {
     const actionBtns = isArch
       ? (loggedIn
           ? `<button class="btn btn-outline btn-sm" type="button" data-arch-history-num="${esc(item.cylinder_number)}">Riwayat</button>
-             <button class="btn btn-archive btn-sm" type="button" data-restore-num="${esc(item.cylinder_number)}">Pulihkan (Milik Relasi)</button>`
+             <button class="btn btn-archive btn-sm" type="button" data-restore-num="${esc(item.cylinder_number)}" title="Pulihkan sebagai Milik Relasi">Pulihkan</button>`
           : `<button class="btn btn-outline btn-sm" type="button" data-arch-history-num="${esc(item.cylinder_number)}">Riwayat</button>`)
       : `<button class="btn btn-outline btn-sm" type="button" data-history-id="${esc(item.id)}">Riwayat</button>
          ${loggedIn
@@ -638,7 +638,7 @@ function renderView() {
         <td>${esc(item.last_inspection || "-")}</td>
         <td class="audit-cell">${editorName}${updatedTime}</td>
         <td>
-          <div class="actions">
+          <div class="actions grid grid-cols-2 gap-1 w-[138px]">
             ${actionBtns}
           </div>
         </td>
@@ -689,14 +689,10 @@ function renderView() {
             <strong>${esc(normalizeCapacityOption(item.capacity) || "-")}</strong>
           </div>
           <div class="meta-item">
-            <span class="meta-label">Purity</span>
-            ${item.purity ? getPurityBadgeHtml(item.purity) : "<span>-</span>"}
-          </div>
-          <div class="meta-item">
             <span class="meta-label">Status</span>
             ${getStatusBadgeHtml(item.status)}
           </div>
-          <div class="meta-item">
+          <div class="meta-item full">
             <span class="meta-label">Tgl Pengiriman</span>
             ${esc(item.last_inspection || "-")}
           </div>
