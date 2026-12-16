@@ -392,14 +392,18 @@
         </div>
         <div class="form-group">
           <label for="ownership">Kepemilikan *</label>
-          <select id="ownership" required>
+          <select id="ownership" class="hidden md:block" required>
             <option value="ASET">ASET</option>
             <option value="MILIK RELASI">MILIK RELASI</option>
           </select>
+          <div class="choice-chip-group flex md:hidden" id="ownershipChips" data-target="ownership">
+            <button type="button" class="choice-chip chip-own-aset active" data-value="ASET">ASET</button>
+            <button type="button" class="choice-chip chip-own-relasi" data-value="MILIK RELASI">MILIK RELASI</button>
+          </div>
         </div>
         <div class="form-group">
           <label for="gas_type">Jenis Gas *</label>
-          <select id="gas_type" required>
+          <select id="gas_type" class="hidden md:block" required>
             <option value="Oxygen (O2)">Oxygen (O2)</option>
             <option value="Nitrogen (N2)">Nitrogen (N2)</option>
             <option value="Helium (He)">Helium (He)</option>
@@ -418,10 +422,29 @@
             <option value="Mix Gas">Mix Gas</option>
             <option value="Lainnya">Lainnya</option>
           </select>
+          <div class="choice-chip-group flex md:hidden" id="gasTypeChips" data-target="gas_type">
+            <button type="button" class="choice-chip active" data-value="Oxygen (O2)">Oxygen (O2)</button>
+            <button type="button" class="choice-chip" data-value="Nitrogen (N2)">Nitrogen (N2)</button>
+            <button type="button" class="choice-chip" data-value="Helium (He)">Helium (He)</button>
+            <button type="button" class="choice-chip" data-value="Hydrogen (H2)">Hydrogen (H2)</button>
+            <button type="button" class="choice-chip" data-value="Argon (Ar)">Argon (Ar)</button>
+            <button type="button" class="choice-chip" data-value="Acetylene (C2H2)">Acetylene (C2H2)</button>
+            <button type="button" class="choice-chip" data-value="Ethylene (C2H4)">Ethylene (C2H4)</button>
+            <button type="button" class="choice-chip" data-value="Ethane (C2H6)">Ethane (C2H6)</button>
+            <button type="button" class="choice-chip" data-value="Propane (C3H8)">Propane (C3H8)</button>
+            <button type="button" class="choice-chip" data-value="Carbon Monoxide (CO)">Carbon Monoxide (CO)</button>
+            <button type="button" class="choice-chip" data-value="Carbon Dioxide (CO2)">Carbon Dioxide (CO2)</button>
+            <button type="button" class="choice-chip" data-value="Sulfur Dioxide (SO2)">Sulfur Dioxide (SO2)</button>
+            <button type="button" class="choice-chip" data-value="Sulfur Hexafluoride (SF6)">Sulfur Hexafluoride (SF6)</button>
+            <button type="button" class="choice-chip" data-value="P10">P10</button>
+            <button type="button" class="choice-chip" data-value="Armix">Armix</button>
+            <button type="button" class="choice-chip" data-value="Mix Gas">Mix Gas</button>
+            <button type="button" class="choice-chip" data-value="Lainnya">Lainnya</button>
+          </div>
         </div>
         <div class="form-group">
           <label for="capacity">Kapasitas / Ukuran Tabung</label>
-          <select id="capacity">
+          <select id="capacity" class="hidden md:block">
             <option value="">-- Pilih Ukuran --</option>
             <option value="1m3">1m3</option>
             <option value="1.5m3">1.5m3</option>
@@ -429,11 +452,24 @@
             <option value="7m3">7m3</option>
             <option value="10m3">10m3</option>
             <option value="40L">40L</option>
+            <option value="__custom__">Ukuran Lainnya (Custom)...</option>
           </select>
+          <div class="choice-chip-group flex md:hidden" id="capacityChips" data-target="capacity" data-optional="true">
+            <button type="button" class="choice-chip" data-value="1m3">1m3</button>
+            <button type="button" class="choice-chip" data-value="1.5m3">1.5m3</button>
+            <button type="button" class="choice-chip" data-value="6m3">6m3</button>
+            <button type="button" class="choice-chip" data-value="7m3">7m3</button>
+            <button type="button" class="choice-chip" data-value="10m3">10m3</button>
+            <button type="button" class="choice-chip" data-value="40L">40L</button>
+            <button type="button" class="choice-chip" data-value="__custom__">+ Lainnya</button>
+          </div>
+          <div id="customCapacityWrap" class="mt-1.5" style="display:none;">
+            <input type="text" id="capacity_custom" placeholder="Ketik ukuran custom (cth. 2m3, 12m3, 20L, 50Kg)" />
+          </div>
         </div>
         <div class="form-group">
           <label for="purity">Purity / Kemurnian</label>
-          <select id="purity">
+          <select id="purity" class="hidden md:block">
             <option value="">-- Pilih Purity --</option>
             <option value="WG">WG</option>
             <option value="IG">IG</option>
@@ -441,13 +477,24 @@
             <option value="UHP">UHP</option>
             <option value="Spesial">Spesial</option>
           </select>
+          <div class="choice-chip-group flex md:hidden" id="purityChips" data-target="purity" data-optional="true">
+            <button type="button" class="choice-chip" data-value="WG">WG</button>
+            <button type="button" class="choice-chip" data-value="IG">IG</button>
+            <button type="button" class="choice-chip chip-purity-hp" data-value="HP">HP</button>
+            <button type="button" class="choice-chip chip-purity-uhp" data-value="UHP">UHP</button>
+            <button type="button" class="choice-chip chip-purity-spesial" data-value="Spesial">Spesial</button>
+          </div>
         </div>
         <div class="form-group">
           <label for="status">Status Isi / Kosong</label>
-          <select id="status">
+          <select id="status" class="hidden md:block">
             <option value="Isian">Isian</option>
             <option value="Kosongan">Kosongan</option>
           </select>
+          <div class="choice-chip-group flex md:hidden" id="statusChips" data-target="status">
+            <button type="button" class="choice-chip chip-status-isian active" data-value="Isian">Isian</button>
+            <button type="button" class="choice-chip chip-status-kosongan" data-value="Kosongan">Kosongan</button>
+          </div>
         </div>
         <div class="form-group" id="locationGroup">
           <label for="location">Lokasi Saat Ini *</label>
@@ -739,7 +786,10 @@
             <strong>Transaksi Kuantitas LPG 50 kg</strong>
             <div class="tx-sub" id="purchaseLpgHint">Tukar tabung kosong gudang dengan tabung isian dari agen/SPBE</div>
           </div>
-          <span class="tx-qty-pill">Kosong Gudang: <strong id="purchaseLpgEmptyPill">0</strong></span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="tx-qty-pill">Isian Gudang: <strong id="purchaseLpgFilledPill">0</strong></span>
+            <span class="tx-qty-pill">Kosong Gudang: <strong id="purchaseLpgEmptyPill">0</strong></span>
+          </div>
         </div>
         <div class="form-grid mt-2">
           <div class="form-group">
@@ -754,6 +804,7 @@
             </select>
           </div>
         </div>
+        <div id="purchaseLpgPreviewBox" class="mt-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs"></div>
       </div>
 
       <div class="form-group full mt-3">

@@ -681,6 +681,7 @@ function renderView() {
         </div>
         <div class="cyl-card-title flex items-center flex-wrap gap-1.5">
           <span>${esc(item.gas_type)}</span>
+          ${getStatusBadgeHtml(item.status)}
           ${getPurityBadgeHtml(item.purity)}
         </div>
         <div class="cyl-card-meta">
@@ -689,10 +690,6 @@ function renderView() {
             <strong>${esc(normalizeCapacityOption(item.capacity) || "-")}</strong>
           </div>
           <div class="meta-item">
-            <span class="meta-label">Status</span>
-            ${getStatusBadgeHtml(item.status)}
-          </div>
-          <div class="meta-item full">
             <span class="meta-label">Tgl Pengiriman</span>
             ${esc(item.last_inspection || "-")}
           </div>
@@ -1396,9 +1393,10 @@ function setPurchaseTxMode(mode, preserveSelectedType = false) {
 
   if (isLpg) {
     typeSelect.innerHTML = `
-      <option value="Kirim Refill">Kirim Refill LPG (Kosong Gudang &rarr; Di Pengisian)</option>
-      <option value="Terima Refill">Terima Refill LPG (Di Pengisian &rarr; Isian Gudang)</option>
       <option value="Tukar Refill LPG">Tukar Refill LPG Langsung (Kosong Gudang &rarr; Isian Gudang)</option>
+      <option value="Kirim Refill">Kirim Refill LPG Bertahap (Kosong Gudang &rarr; Di Pengisian)</option>
+      <option value="Terima Refill">Terima Refill LPG Bertahap (Dari Pengisian &rarr; Isian Gudang)</option>
+      <option value="Terima Refill Langsung Relasi">Terima Refill &rarr; Langsung Kirim ke Relasi</option>
       <option value="Beli Tabung Baru">Beli Tabung Baru LPG 50 kg (Tambah Aset ke Gudang)</option>
       <option value="Pinjam Tabung dari Agen">Pinjam Tabung dari Agen/Supplier (+ LPG 50 kg)</option>
       <option value="Kembalikan Pinjaman ke Agen">Kembalikan Pinjaman ke Agen/Supplier (- LPG 50 kg)</option>
@@ -1430,6 +1428,8 @@ function syncPurchaseTypeHint() {
   const lpgHintEl = document.getElementById("purchaseLpgHint");
   const directGroup = document.getElementById("purchaseDirectClientGroup");
   const condGroup = document.getElementById("purchaseLpgCondGroup");
+  const filledPillEl = document.getElementById("purchaseLpgFilledPill");
+  if (filledPillEl) filledPillEl.textContent = Number(lpgData.stock.gudang_isian) || 0;
   document.getElementById("purchaseLpgEmptyPill").textContent = Number(lpgData.stock.gudang_kosong) || 0;
 
   const isDirect = pType === "Terima Refill Langsung Relasi";
@@ -1505,6 +1505,97 @@ function syncPurchaseStageState() {
   validatePurchaseSubmitState();
 }
 
+function renderPurchaseLpgStockPreview() {
+  const box = document.getElementById("purchaseLpgPreviewBox");
+  if (!box) return { insufficientStock: false, warningMsg: "" };
+
+  const pType = document.getElementById("purchaseType")?.value || "";
+  const qty = Math.max(0, parseInt(document.getElementById("purchaseLpgQty")?.value, 10) || 0);
+  const cond = document.getElementById("purchaseLpgCond")?.value || "Isian";
+
+  const curIsian = Number(lpgData.stock.gudang_isian) || 0;
+  const curKosong = Number(lpgData.stock.gudang_kosong) || 0;
+  const curPinjam = Number(lpgData.stock.dipinjam_relasi) || 0;
+
+  let nextIsian = curIsian;
+  let nextKosong = curKosong;
+  let nextPinjam = curPinjam;
+  let insufficientMsg = "";
+  let noticeHtml = "";
+
+  if (pType === "Tukar Refill LPG") {
+    if (qty > curKosong) {
+      insufficientMsg = `Stok Gudang Kosong tidak mencukupi (tersedia ${curKosong} tabung, diminta ${qty} tabung).`;
+    }
+    nextKosong = Math.max(0, curKosong - qty);
+    nextIsian = curIsian + qty;
+  } else if (pType === "Kirim Refill") {
+    if (qty > curKosong) {
+      insufficientMsg = `Stok Gudang Kosong tidak mencukupi untuk dikirim refill (tersedia ${curKosong} tabung, diminta ${qty} tabung).`;
+    }
+    nextKosong = Math.max(0, curKosong - qty);
+  } else if (pType === "Terima Refill") {
+    nextIsian = curIsian + qty;
+    noticeHtml = `<div class="mt-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 px-2.5 py-1.5 text-[11px] leading-snug">
+      <strong>Perhatian:</strong> Opsi ini <u>HANYA menambah Gudang Isian</u> (+${qty}) dan <u>TIDAK mengurangi Gudang Kosong</u>. Jika Anda menukar tabung kosong gudang langsung di agen/SPBE, pilih <strong>Tukar Refill LPG Langsung</strong>.
+    </div>`;
+  } else if (pType === "Terima Refill Langsung Relasi") {
+    if (qty > curKosong) {
+      insufficientMsg = `Stok Gudang Kosong tidak mencukupi untuk ditukar (tersedia ${curKosong} tabung, diminta ${qty} tabung).`;
+    }
+    nextKosong = Math.max(0, curKosong - qty);
+    nextPinjam = curPinjam + qty;
+  } else if (pType === "Beli Tabung Baru") {
+    nextIsian = curIsian + qty;
+  } else if (pType === "Pinjam Tabung dari Agen") {
+    if (cond === "Isian") nextIsian = curIsian + qty;
+    else nextKosong = curKosong + qty;
+  } else if (pType === "Kembalikan Pinjaman ke Agen") {
+    if (cond === "Isian") {
+      if (qty > curIsian) {
+        insufficientMsg = `Stok Gudang Isian tidak mencukupi untuk dikembalikan (tersedia ${curIsian} tabung).`;
+      }
+      nextIsian = Math.max(0, curIsian - qty);
+    } else {
+      if (qty > curKosong) {
+        insufficientMsg = `Stok Gudang Kosong tidak mencukupi untuk dikembalikan (tersedia ${curKosong} tabung).`;
+      }
+      nextKosong = Math.max(0, curKosong - qty);
+    }
+  }
+
+  const fmtDelta = (before, after, accentClass) => {
+    const diff = after - before;
+    if (diff === 0) {
+      return `<span class="font-semibold text-slate-600">${before} &rarr; ${after}</span> <span class="text-[11px] text-slate-400">(tetap)</span>`;
+    }
+    const sign = diff > 0 ? `+${diff}` : `${diff}`;
+    return `<span class="font-bold text-slate-900">${before} &rarr; ${after}</span> <span class="font-bold ${accentClass}">(${sign})</span>`;
+  };
+
+  box.innerHTML = `
+    <div class="font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
+      <span>Simulasi Perubahan Stok LPG 50 kg</span>
+      <span class="text-[11px] font-normal text-slate-400">Preview sebelum simpan</span>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+      <div class="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 border border-slate-100">
+        <span class="text-slate-600">Gudang Kosong:</span>
+        <span>${fmtDelta(curKosong, nextKosong, nextKosong < curKosong ? "text-rose-600" : "text-emerald-600")}</span>
+      </div>
+      <div class="flex items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 border border-slate-100">
+        <span class="text-slate-600">Gudang Isian:</span>
+        <span>${fmtDelta(curIsian, nextIsian, nextIsian > curIsian ? "text-emerald-600" : "text-rose-600")}</span>
+      </div>
+    </div>
+    ${nextPinjam !== curPinjam ? `<div class="mt-1.5 flex items-center justify-between rounded-lg bg-indigo-50/60 px-2.5 py-1 border border-indigo-100"><span class="text-indigo-800">Dipinjam Relasi:</span><span>${fmtDelta(curPinjam, nextPinjam, "text-indigo-700")}</span></div>` : ""}
+    ${insufficientMsg ? `<div class="mt-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-1.5 text-[11px] font-medium">${esc(insufficientMsg)}</div>` : ""}
+    ${noticeHtml}
+  `;
+
+  return { insufficientStock: Boolean(insufficientMsg), warningMsg: insufficientMsg };
+}
+
 function validatePurchaseSubmitState() {
   const saveBtn = document.getElementById("savePurchaseBtn");
   if (!saveBtn) return;
@@ -1514,6 +1605,10 @@ function validatePurchaseSubmitState() {
   const isDirect = pType === "Terima Refill Langsung Relasi";
   const isRefillOut = pType === "Kirim Refill";
   const isRefillReturn = pType === "Terima Refill";
+
+  const lpgPreview = purchaseTxMode === "lpg"
+    ? renderPurchaseLpgStockPreview()
+    : { insufficientStock: false, warningMsg: "" };
 
   if (isRefillOut && purchaseStageMode === "pending") {
     saveBtn.textContent = "Simpan Kirim Refill Pending (Tahap 1)";
@@ -1529,6 +1624,12 @@ function validatePurchaseSubmitState() {
   if (isValid && isDirect && !directClientVal) {
     isValid = false;
   }
+  if (isValid && purchaseTxMode === "lpg") {
+    const qtyVal = Math.max(0, parseInt(document.getElementById("purchaseLpgQty")?.value, 10) || 0);
+    if (qtyVal <= 0 || lpgPreview.insufficientStock) {
+      isValid = false;
+    }
+  }
   saveBtn.disabled = !isValid;
 }
 
@@ -1536,6 +1637,9 @@ document.getElementById("purchaseSupplier").addEventListener("input", validatePu
 document.getElementById("purchaseSupplier").addEventListener("change", validatePurchaseSubmitState);
 document.getElementById("purchaseDirectClient").addEventListener("input", validatePurchaseSubmitState);
 document.getElementById("purchaseDirectClient").addEventListener("change", validatePurchaseSubmitState);
+document.getElementById("purchaseLpgQty")?.addEventListener("input", validatePurchaseSubmitState);
+document.getElementById("purchaseLpgQty")?.addEventListener("change", validatePurchaseSubmitState);
+document.getElementById("purchaseLpgCond")?.addEventListener("change", validatePurchaseSubmitState);
 document.getElementById("purchaseStagePendingRadio")?.addEventListener("change", syncPurchaseStageState);
 document.getElementById("purchaseStageInstantRadio")?.addEventListener("change", syncPurchaseStageState);
 
@@ -2039,35 +2143,122 @@ document.getElementById("tabPurchaseLogBtn").addEventListener("click", () => {
 });
 
 /* Modal Tambah / Edit Manual */
+function setChoiceChipValue(groupId, val, allowLegacy = false) {
+  const group = document.getElementById(groupId);
+  if (!group) return;
+  const targetId = group.dataset.target;
+  const targetSelect = targetId ? document.getElementById(targetId) : null;
+  const normalizedVal = String(val ?? "").trim();
+
+  // Hapus chip legacy sementara dari edit sebelumnya
+  group.querySelectorAll('[data-legacy-chip="true"]').forEach(el => el.remove());
+
+  let chips = Array.from(group.querySelectorAll(".choice-chip"));
+  if (allowLegacy && normalizedVal && !chips.some(c => c.dataset.value === normalizedVal)) {
+    const legacyBtn = document.createElement("button");
+    legacyBtn.type = "button";
+    legacyBtn.className = "choice-chip";
+    legacyBtn.dataset.value = normalizedVal;
+    legacyBtn.dataset.legacyChip = "true";
+    legacyBtn.textContent = normalizedVal;
+    group.appendChild(legacyBtn);
+    chips = Array.from(group.querySelectorAll(".choice-chip"));
+  }
+
+  chips.forEach(chip => {
+    const isMatch = chip.dataset.value === normalizedVal;
+    chip.classList.toggle("active", isMatch);
+    chip.setAttribute("aria-pressed", isMatch ? "true" : "false");
+  });
+
+  if (targetSelect) {
+    if (targetSelect.tagName === "SELECT") {
+      Array.from(targetSelect.options).forEach(opt => {
+        if (opt.dataset && opt.dataset.legacyOption === "true") opt.remove();
+      });
+      if (allowLegacy && normalizedVal && !Array.from(targetSelect.options).some(opt => opt.value === normalizedVal)) {
+        const legacyOpt = document.createElement("option");
+        legacyOpt.value = normalizedVal;
+        legacyOpt.textContent = normalizedVal;
+        legacyOpt.dataset.legacyOption = "true";
+        targetSelect.appendChild(legacyOpt);
+      }
+    }
+    targetSelect.value = normalizedVal;
+  }
+
+  if (targetId === "capacity") {
+    syncCustomCapacityVisibility(false);
+  }
+}
+
+const STANDARD_CAPACITIES = ["1m3", "1.5m3", "6m3", "7m3", "10m3", "40L"];
+
+function syncCustomCapacityVisibility(shouldFocus = false) {
+  const capSelect = document.getElementById("capacity");
+  const wrap = document.getElementById("customCapacityWrap");
+  const customInput = document.getElementById("capacity_custom");
+  if (!capSelect || !wrap) return;
+  const isCustom = capSelect.value === "__custom__";
+  wrap.style.display = isCustom ? "block" : "none";
+  if (isCustom && shouldFocus && customInput) {
+    setTimeout(() => customInput.focus(), 20);
+  }
+}
+
+function initChoiceChipGroups() {
+  document.querySelectorAll("#cylinderForm .choice-chip-group").forEach(group => {
+    if (group.dataset.bound === "true") return;
+    group.dataset.bound = "true";
+    group.addEventListener("click", (e) => {
+      const btn = e.target.closest(".choice-chip");
+      if (!btn || !group.contains(btn)) return;
+      const clickedVal = btn.dataset.value || "";
+      const isOptional = group.dataset.optional === "true";
+      const isAlreadyActive = btn.classList.contains("active");
+      const nextVal = (isOptional && isAlreadyActive) ? "" : clickedVal;
+      setChoiceChipValue(group.id, nextVal, false);
+      if (group.dataset.target === "capacity" && nextVal === "__custom__") {
+        syncCustomCapacityVisibility(true);
+      }
+    });
+    const targetId = group.dataset.target;
+    const targetSelect = targetId ? document.getElementById(targetId) : null;
+    if (targetSelect && targetSelect.tagName === "SELECT") {
+      targetSelect.addEventListener("change", () => {
+        setChoiceChipValue(group.id, targetSelect.value, false);
+        if (targetId === "capacity" && targetSelect.value === "__custom__") {
+          syncCustomCapacityVisibility(true);
+        }
+      });
+    }
+  });
+}
+initChoiceChipGroups();
+
 function openCylinderModal(item) {
   requireAuth(() => {
     const errEl = document.getElementById("formError");
     errEl.style.display = "none";
     errEl.textContent = "";
+    const customCapInput = document.getElementById("capacity_custom");
+    if (customCapInput) customCapInput.value = "";
 
     if (item) {
       document.getElementById("modalTitle").textContent = "Edit Tabung Gas";
       document.getElementById("cylinderId").value = item.id;
       document.getElementById("cylinder_number").value = item.cylinder_number || "";
-      document.getElementById("ownership").value = normalizeOwnership(item.ownership);
-      document.getElementById("gas_type").value = item.gas_type || "Oxygen (O2)";
-      const capSelect = document.getElementById("capacity");
+      setChoiceChipValue("ownershipChips", normalizeOwnership(item.ownership), false);
+      setChoiceChipValue("gasTypeChips", item.gas_type || "Oxygen (O2)", true);
       const normCap = normalizeCapacityOption(item.capacity);
-      // Remove any temporary legacy option from prior edit
-      Array.from(capSelect.options).forEach(opt => {
-        if (opt.dataset && opt.dataset.legacyOption === "true") opt.remove();
-      });
-      if (normCap && !Array.from(capSelect.options).some(opt => opt.value === normCap)) {
-        const legacyOpt = document.createElement("option");
-        legacyOpt.value = normCap;
-        legacyOpt.textContent = normCap;
-        legacyOpt.dataset.legacyOption = "true";
-        capSelect.appendChild(legacyOpt);
+      if (normCap && !STANDARD_CAPACITIES.includes(normCap)) {
+        setChoiceChipValue("capacityChips", "__custom__", false);
+        if (customCapInput) customCapInput.value = normCap;
+      } else {
+        setChoiceChipValue("capacityChips", normCap, false);
       }
-      capSelect.value = normCap;
-      const puritySelect = document.getElementById("purity");
-      if (puritySelect) puritySelect.value = item.purity || "";
-      document.getElementById("status").value = item.status || "Isian";
+      setChoiceChipValue("purityChips", item.purity || "", true);
+      setChoiceChipValue("statusChips", item.status || "Isian", false);
       document.getElementById("location").value = item.location || "Di Gudang";
       document.getElementById("client_or_station").value = isWarehouseLocation(item.location)
         ? ""
@@ -2077,15 +2268,16 @@ function openCylinderModal(item) {
     } else {
       document.getElementById("modalTitle").textContent = "Tambah Tabung Gas";
       document.getElementById("cylinderForm").reset();
-      const capSelectAdd = document.getElementById("capacity");
-      Array.from(capSelectAdd.options).forEach(opt => {
-        if (opt.dataset && opt.dataset.legacyOption === "true") opt.remove();
-      });
       document.getElementById("cylinderId").value = "";
-      document.getElementById("ownership").value = "ASET";
-      if (document.getElementById("purity")) document.getElementById("purity").value = "";
+      if (customCapInput) customCapInput.value = "";
+      setChoiceChipValue("ownershipChips", "ASET", false);
+      setChoiceChipValue("gasTypeChips", "Oxygen (O2)", false);
+      setChoiceChipValue("capacityChips", "", false);
+      setChoiceChipValue("purityChips", "", false);
+      setChoiceChipValue("statusChips", "Isian", false);
       document.getElementById("location").value = "Di Gudang";
     }
+    syncCustomCapacityVisibility(false);
     syncClientStationFieldVisibility();
     document.getElementById("formModal").classList.add("open");
   });
@@ -2224,12 +2416,22 @@ document.getElementById("cylinderForm").addEventListener("submit", async (e) => 
     ? ""
     : document.getElementById("client_or_station").value.trim();
 
+  const rawCapSelection = document.getElementById("capacity").value.trim();
+  const customCapVal = normalizeCapacityOption(document.getElementById("capacity_custom")?.value || "");
+  if (rawCapSelection === "__custom__" && !customCapVal) {
+    errEl.textContent = "Ketik ukuran tabung custom terlebih dahulu, atau pilih ukuran standar yang tersedia.";
+    errEl.style.display = "block";
+    document.getElementById("capacity_custom")?.focus();
+    return;
+  }
+  const resolvedCapacity = rawCapSelection === "__custom__" ? customCapVal : rawCapSelection;
+
   const record = {
     id: idVal ? Number(idVal) : 0,
     cylinder_number: cylNum,
     ownership: normalizeOwnership(document.getElementById("ownership").value),
     gas_type: gasType,
-    capacity: document.getElementById("capacity").value.trim(),
+    capacity: resolvedCapacity,
     purity: document.getElementById("purity") ? document.getElementById("purity").value.trim() : "",
     status: document.getElementById("status").value,
     location: locationVal,
