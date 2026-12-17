@@ -408,6 +408,43 @@ async function postToSheet(payload) {
   return await res.json();
 }
 
+const DATA_CACHE_KEY = "ein_cyl_tracker_cache_v1";
+
+function hydrateDataFromCache() {
+  try {
+    const raw = localStorage.getItem(DATA_CACHE_KEY);
+    if (!raw) return false;
+    const cached = JSON.parse(raw);
+    if (cached && Array.isArray(cached.cylinders)) {
+      allCylinders = cached.cylinders;
+      archivedCylinders = Array.isArray(cached.archived_cylinders) ? cached.archived_cylinders : [];
+      if (cached.lpg) {
+        lpgData = {
+          stock: cached.lpg.stock || lpgData.stock,
+          loans: Array.isArray(cached.lpg.loans) ? cached.lpg.loans : [],
+          consignments: Array.isArray(cached.lpg.consignments) ? cached.lpg.consignments : []
+        };
+      }
+      pendingDeliveries = Array.isArray(cached.pending_deliveries) ? cached.pending_deliveries : [];
+      renderView();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function saveDataToCache(payload) {
+  try {
+    localStorage.setItem(DATA_CACHE_KEY, JSON.stringify({
+      cylinders: payload.cylinders || [],
+      archived_cylinders: payload.archived_cylinders || [],
+      lpg: payload.lpg || null,
+      pending_deliveries: payload.pending_deliveries || [],
+      ts: Date.now()
+    }));
+  } catch (e) {}
+}
+
 async function refreshData() {
   const apiUrl = getApiUrl();
   const refreshBtn = document.getElementById("refreshBtn");
@@ -419,6 +456,11 @@ async function refreshData() {
     return;
   }
 
+  // Render cached snapshot immediately on first paint while revalidating in background
+  if (allCylinders.length === 0) {
+    hydrateDataFromCache();
+  }
+
   refreshBtn.disabled = true;
   refreshBtn.textContent = "Menyinkronkan...";
   try {
@@ -426,6 +468,7 @@ async function refreshData() {
     const data = await res.json();
     if (Array.isArray(data)) {
       allCylinders = data;
+      saveDataToCache({ cylinders: data });
       updateStatusBadges(true);
       renderView();
     } else if (data && Array.isArray(data.cylinders)) {
@@ -439,6 +482,7 @@ async function refreshData() {
         };
       }
       pendingDeliveries = Array.isArray(data.pending_deliveries) ? data.pending_deliveries : [];
+      saveDataToCache(data);
       updateStatusBadges(true);
       renderView();
     } else if (data && data.error) {
@@ -2900,7 +2944,11 @@ document.getElementById("mobileCardList").addEventListener("click", handleTableO
 document.getElementById("refreshBtn").addEventListener("click", refreshData);
 document.getElementById("exportBtn").addEventListener("click", exportCsv);
 
-document.getElementById("searchInput").addEventListener("input", renderView);
+let searchDebounceTimer = null;
+document.getElementById("searchInput").addEventListener("input", () => {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(renderView, 160);
+});
 document.getElementById("includeArchiveToggle")?.addEventListener("change", renderView);
 document.getElementById("ownershipFilter").addEventListener("change", renderView);
 document.getElementById("locationFilter").addEventListener("change", renderView);
