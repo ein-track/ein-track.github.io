@@ -747,9 +747,13 @@ function populateTransactionDatalists() {
   }).join("");
 
   // Datalist Tabung Masuk Kosongan (prioritas yang sedang di Relasi)
-  const inCandidates = allCylinders.filter(
+  const clientFilter = (document.getElementById("salesClient")?.value || "").trim().toLowerCase();
+  const allInClient = allCylinders.filter(
     c => c.location === "Di Relasi" || c.location === "Di Pelanggan"
   );
+  const inCandidates = clientFilter
+    ? allInClient.filter(c => String(c.client_or_station || "").trim().toLowerCase() === clientFilter)
+    : allInClient;
   const activeInOpts = inCandidates.map(c => {
     const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ");
     return `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""} • ${esc(c.client_or_station || "-")}"></option>`;
@@ -760,18 +764,141 @@ function populateTransactionDatalists() {
   });
   document.getElementById("salesInDatalist").innerHTML = [...activeInOpts, ...archivedInOpts].join("");
 
+  renderSalesClientEmptyPool();
+
   // Datalist Pembelian / Refill berdasarkan jenis transaksi
   const pType = document.getElementById("purchaseType").value;
+  const supplierFilter = (document.getElementById("purchaseSupplier")?.value || "").trim().toLowerCase();
   let pCandidates = [];
   if (pType === "Kirim Refill") {
     pCandidates = allCylinders.filter(c => isWarehouseLocation(c.location) && String(c.status || "").toLowerCase() === "kosongan");
   } else if (pType === "Terima Refill" || pType === "Terima Refill Langsung Relasi") {
-    pCandidates = allCylinders.filter(c => c.location === "Di Pengisian" || c.location === "Di Stasiun Pengisian");
+    const allInRefill = allCylinders.filter(c => c.location === "Di Pengisian" || c.location === "Di Stasiun Pengisian");
+    pCandidates = supplierFilter
+      ? allInRefill.filter(c => String(c.client_or_station || "").trim().toLowerCase() === supplierFilter)
+      : allInRefill;
   }
   document.getElementById("purchaseDatalist").innerHTML = pCandidates.map(c => {
     const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ");
-    return `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""} • ${esc(c.location)}"></option>`;
+    const stName = String(c.client_or_station || "").trim();
+    return `<option value="${esc(c.cylinder_number)} | ${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""}${stName ? " • " + esc(stName) : ""}"></option>`;
   }).join("");
+
+  renderPurchaseRefillStationPool();
+  renderSalesClientEmptyPool();
+}
+
+function renderPurchaseRefillStationPool() {
+  const pillsWrap = document.getElementById("purchaseStationQuickPills");
+  const poolBox = document.getElementById("purchaseStationPoolBox");
+  if (!pillsWrap || !poolBox) return;
+
+  const pType = document.getElementById("purchaseType")?.value || "";
+  const isReceiveRefill = purchaseTxMode === "serial" && (pType === "Terima Refill" || pType === "Terima Refill Langsung Relasi");
+
+  if (!isReceiveRefill) {
+    pillsWrap.style.display = "none";
+    pillsWrap.innerHTML = "";
+    poolBox.style.display = "none";
+    poolBox.innerHTML = "";
+    return;
+  }
+
+  const inRefillCylinders = allCylinders.filter(
+    c => c.location === "Di Pengisian" || c.location === "Di Stasiun Pengisian"
+  );
+
+  // Kelompokkan tabung berdasarkan nama tempat pengisian
+  const stationMap = new Map();
+  inRefillCylinders.forEach(c => {
+    const rawName = String(c.client_or_station || "").trim() || "(Tanpa Nama Pengisian)";
+    const key = rawName.toLowerCase();
+    if (!stationMap.has(key)) {
+      stationMap.set(key, { name: rawName, items: [] });
+    }
+    stationMap.get(key).items.push(c);
+  });
+
+  const stationGroups = Array.from(stationMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+  const currentSupplierRaw = (document.getElementById("purchaseSupplier")?.value || "").trim();
+  const currentSupplierKey = currentSupplierRaw.toLowerCase();
+
+  if (stationGroups.length > 0) {
+    pillsWrap.style.display = "flex";
+    pillsWrap.innerHTML = stationGroups.map(g => {
+      const isSelected = currentSupplierKey && g.name.toLowerCase() === currentSupplierKey;
+      const isUnnamed = g.name === "(Tanpa Nama Pengisian)";
+      return `<button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+        isSelected
+          ? "bg-amber-600 text-white border-amber-600 shadow-2xs"
+          : "bg-white text-slate-700 border-slate-200 hover:border-amber-400 hover:bg-amber-50/70"
+      }" data-pick-station="${isUnnamed ? "" : esc(g.name)}">
+        <span>${esc(g.name)}</span>
+        <span class="px-1.5 py-0.2 rounded-full text-[10px] ${isSelected ? "bg-white/25 text-white" : "bg-slate-100 text-slate-600"}">${g.items.length}</span>
+      </button>`;
+    }).join("");
+  } else {
+    pillsWrap.style.display = "none";
+    pillsWrap.innerHTML = "";
+  }
+
+  // Filter daftar tabung sesuai tempat pengisian yang dipilih (jika sudah diisi), atau tampilkan semua yang Di Pengisian
+  const exactGroup = currentSupplierKey ? stationMap.get(currentSupplierKey) : null;
+  const partialMatches = (!exactGroup && currentSupplierKey)
+    ? inRefillCylinders.filter(c => String(c.client_or_station || "").toLowerCase().includes(currentSupplierKey))
+    : null;
+
+  const visibleCylinders = exactGroup
+    ? exactGroup.items
+    : (partialMatches !== null ? partialMatches : inRefillCylinders);
+
+  poolBox.style.display = "block";
+
+  if (!inRefillCylinders.length) {
+    poolBox.innerHTML = `<div class="text-xs text-slate-500">Saat ini tidak ada tabung berstatus <strong>Di Pengisian</strong> di sistem.</div>`;
+    return;
+  }
+
+  if (!visibleCylinders.length) {
+    poolBox.innerHTML = `<div class="flex items-center justify-between gap-2 text-xs text-slate-600">
+      <span>Tidak ada tabung <strong>Di Pengisian</strong> pada <strong>${esc(currentSupplierRaw)}</strong>.</span>
+      <button type="button" class="text-amber-700 font-semibold underline cursor-pointer shrink-0" data-clear-station="true">Tampilkan Semua (${inRefillCylinders.length})</button>
+    </div>`;
+    return;
+  }
+
+  const selectedSet = new Set(purchaseItemList.map(i => i.cylinder_number.toLowerCase()));
+  const unselectedCount = visibleCylinders.filter(c => !selectedSet.has(c.cylinder_number.toLowerCase())).length;
+
+  const headerTitle = exactGroup
+    ? `Tabung di ${esc(exactGroup.name)} (${visibleCylinders.length})`
+    : (currentSupplierKey
+        ? `Tabung cocok "${esc(currentSupplierRaw)}" (${visibleCylinders.length})`
+        : `Semua Tabung Sedang Di Pengisian (${visibleCylinders.length})`);
+
+  const cardsHtml = visibleCylinders.map(c => {
+    const isChecked = selectedSet.has(c.cylinder_number.toLowerCase());
+    const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ");
+    const stLabel = String(c.client_or_station || "").trim();
+    return `<button type="button" class="text-left inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs transition-all cursor-pointer ${
+      isChecked
+        ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+        : "bg-white text-slate-800 border-slate-200/90 hover:border-amber-400 hover:bg-amber-50/50"
+    }" data-toggle-refill-cyl="${esc(c.cylinder_number)}">
+      <span class="font-mono font-bold">${isChecked ? "✓ " : "+ "}${esc(c.cylinder_number)}</span>
+      <span class="${isChecked ? "text-emerald-100" : "text-slate-500"} text-[11px]">${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""}${!exactGroup && stLabel ? " • " + esc(stLabel) : ""}</span>
+    </button>`;
+  }).join("");
+
+  poolBox.innerHTML = `
+    <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+      <div class="text-xs font-semibold text-amber-950">${headerTitle} <span class="font-normal text-amber-800/80">— klik untuk pilih/batal</span></div>
+      ${unselectedCount > 0
+        ? `<button type="button" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition-colors cursor-pointer" data-select-all-refill="true">Pilih Semua (${unselectedCount})</button>`
+        : `<span class="text-[11px] font-semibold text-emerald-700">✓ Semua terpilih</span>`}
+    </div>
+    <div class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-0.5">${cardsHtml}</div>
+  `;
 }
 
 function renderTxChips(list, containerId, qtyId, listKey) {
@@ -794,6 +921,115 @@ function renderTxChips(list, containerId, qtyId, listKey) {
   }).join("");
 }
 
+function renderSalesClientEmptyPool() {
+  const pillsWrap = document.getElementById("salesClientQuickPills");
+  const poolBox = document.getElementById("salesClientPoolBox");
+  if (!pillsWrap || !poolBox) return;
+
+  const isSerialSales = typeof salesTxMode === "undefined" || salesTxMode === "serial";
+  const inClientCylinders = allCylinders.filter(
+    c => c.location === "Di Relasi" || c.location === "Di Pelanggan"
+  );
+
+  // Kelompokkan tabung berdasarkan nama relasi
+  const clientMap = new Map();
+  inClientCylinders.forEach(c => {
+    const rawName = String(c.client_or_station || "").trim() || "(Tanpa Nama Relasi)";
+    const key = rawName.toLowerCase();
+    if (!clientMap.has(key)) {
+      clientMap.set(key, { name: rawName, items: [] });
+    }
+    clientMap.get(key).items.push(c);
+  });
+
+  const clientGroups = Array.from(clientMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+  const currentClientRaw = (document.getElementById("salesClient")?.value || "").trim();
+  const currentClientKey = currentClientRaw.toLowerCase();
+
+  if (clientGroups.length > 0 && isSerialSales) {
+    pillsWrap.style.display = "flex";
+    pillsWrap.innerHTML = clientGroups.map(g => {
+      const isSelected = currentClientKey && g.name.toLowerCase() === currentClientKey;
+      const isUnnamed = g.name === "(Tanpa Nama Relasi)";
+      return `<button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+        isSelected
+          ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
+          : "bg-white text-slate-700 border-slate-200 hover:border-sky-400 hover:bg-sky-50/70"
+      }" data-pick-sales-client="${isUnnamed ? "" : esc(g.name)}">
+        <span>${esc(g.name)}</span>
+        <span class="px-1.5 py-0.2 rounded-full text-[10px] ${isSelected ? "bg-white/25 text-white" : "bg-slate-100 text-slate-600"}">${g.items.length}</span>
+      </button>`;
+    }).join("");
+  } else {
+    pillsWrap.style.display = "none";
+    pillsWrap.innerHTML = "";
+  }
+
+  if (!isSerialSales) {
+    poolBox.style.display = "none";
+    poolBox.innerHTML = "";
+    return;
+  }
+
+  // Filter daftar tabung sesuai relasi yang dipilih (jika sudah diisi), atau tampilkan semua yang Di Relasi
+  const exactGroup = currentClientKey ? clientMap.get(currentClientKey) : null;
+  const partialMatches = (!exactGroup && currentClientKey)
+    ? inClientCylinders.filter(c => String(c.client_or_station || "").toLowerCase().includes(currentClientKey))
+    : null;
+
+  const visibleCylinders = exactGroup
+    ? exactGroup.items
+    : (partialMatches !== null ? partialMatches : inClientCylinders);
+
+  poolBox.style.display = "block";
+
+  if (!inClientCylinders.length) {
+    poolBox.innerHTML = `<div class="text-xs text-slate-500">Saat ini tidak ada tabung berstatus <strong>Di Relasi</strong> di sistem.</div>`;
+    return;
+  }
+
+  if (!visibleCylinders.length) {
+    poolBox.innerHTML = `<div class="flex items-center justify-between gap-2 text-xs text-slate-600">
+      <span>Tidak ada tabung <strong>Di Relasi</strong> pada <strong>${esc(currentClientRaw)}</strong>.</span>
+      <button type="button" class="text-emerald-700 font-semibold underline cursor-pointer shrink-0" data-clear-sales-client="true">Tampilkan Semua (${inClientCylinders.length})</button>
+    </div>`;
+    return;
+  }
+
+  const selectedSet = new Set(salesInList.map(i => i.cylinder_number.toLowerCase()));
+  const unselectedCount = visibleCylinders.filter(c => !selectedSet.has(c.cylinder_number.toLowerCase())).length;
+
+  const headerTitle = exactGroup
+    ? `Tabung di ${esc(exactGroup.name)} (${visibleCylinders.length})`
+    : (currentClientKey
+        ? `Tabung cocok "${esc(currentClientRaw)}" (${visibleCylinders.length})`
+        : `Semua Tabung Sedang Di Relasi (${visibleCylinders.length})`);
+
+  const cardsHtml = visibleCylinders.map(c => {
+    const isChecked = selectedSet.has(c.cylinder_number.toLowerCase());
+    const spec = [normalizeCapacityOption(c.capacity), c.purity].filter(Boolean).join(" • ");
+    const clLabel = String(c.client_or_station || "").trim();
+    return `<button type="button" class="text-left inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs transition-all cursor-pointer ${
+      isChecked
+        ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+        : "bg-white text-slate-800 border-slate-200/90 hover:border-emerald-400 hover:bg-emerald-50/50"
+    }" data-toggle-sales-in-cyl="${esc(c.cylinder_number)}">
+      <span class="font-mono font-bold">${isChecked ? "✓ " : "+ "}${esc(c.cylinder_number)}</span>
+      <span class="${isChecked ? "text-emerald-100" : "text-slate-500"} text-[11px]">${esc(c.gas_type)}${spec ? " (" + esc(spec) + ")" : ""}${!exactGroup && clLabel ? " • " + esc(clLabel) : ""}</span>
+    </button>`;
+  }).join("");
+
+  poolBox.innerHTML = `
+    <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+      <div class="text-xs font-semibold text-emerald-950">${headerTitle} <span class="font-normal text-emerald-800/80">— klik untuk pilih/batal</span></div>
+      ${unselectedCount > 0
+        ? `<button type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition-colors cursor-pointer" data-select-all-sales-in="true">Pilih Semua (${unselectedCount})</button>`
+        : `<span class="text-[11px] font-semibold text-emerald-700">✓ Semua terpilih</span>`}
+    </div>
+    <div class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-0.5">${cardsHtml}</div>
+  `;
+}
+
 function renderAllTxChipLists() {
   renderTxChips(salesOutList, "salesOutChips", "salesOutQty", "salesOut");
   renderTxChips(salesInList, "salesInChips", "salesInQty", "salesIn");
@@ -802,6 +1038,7 @@ function renderAllTxChipLists() {
     renderTxChips(completeInList, "completeInChips", "completeInQty", "completeIn");
   }
   if (typeof validateSalesSubmitState === "function") validateSalesSubmitState();
+  renderPurchaseRefillStationPool();
 }
 
 function openUnregisteredConfirmModal(cylNum, targetListKey) {
@@ -1633,8 +1870,79 @@ function validatePurchaseSubmitState() {
   saveBtn.disabled = !isValid;
 }
 
-document.getElementById("purchaseSupplier").addEventListener("input", validatePurchaseSubmitState);
-document.getElementById("purchaseSupplier").addEventListener("change", validatePurchaseSubmitState);
+const onPurchaseSupplierChanged = () => {
+  populateTransactionDatalists();
+  validatePurchaseSubmitState();
+};
+document.getElementById("purchaseSupplier").addEventListener("input", onPurchaseSupplierChanged);
+document.getElementById("purchaseSupplier").addEventListener("change", onPurchaseSupplierChanged);
+
+document.getElementById("purchaseStationQuickPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pick-station]");
+  if (!btn) return;
+  const stationName = btn.getAttribute("data-pick-station") || "";
+  const supplierInput = document.getElementById("purchaseSupplier");
+  if (supplierInput) {
+    supplierInput.value = stationName;
+    onPurchaseSupplierChanged();
+  }
+});
+
+document.getElementById("purchaseStationPoolBox")?.addEventListener("click", (e) => {
+  const clearBtn = e.target.closest("[data-clear-station]");
+  if (clearBtn) {
+    const supplierInput = document.getElementById("purchaseSupplier");
+    if (supplierInput) {
+      supplierInput.value = "";
+      onPurchaseSupplierChanged();
+    }
+    return;
+  }
+
+  const selectAllBtn = e.target.closest("[data-select-all-refill]");
+  if (selectAllBtn) {
+    const supplierFilter = (document.getElementById("purchaseSupplier")?.value || "").trim().toLowerCase();
+    const inRefillCylinders = allCylinders.filter(
+      c => c.location === "Di Pengisian" || c.location === "Di Stasiun Pengisian"
+    );
+    const targets = supplierFilter
+      ? inRefillCylinders.filter(c => String(c.client_or_station || "").toLowerCase().includes(supplierFilter))
+      : inRefillCylinders;
+    targets.forEach(c => {
+      if (!purchaseItemList.some(i => i.cylinder_number.toLowerCase() === c.cylinder_number.toLowerCase())) {
+        purchaseItemList.push({
+          cylinder_number: c.cylinder_number,
+          ownership: normalizeOwnership(c.ownership),
+          gas_type: c.gas_type,
+          capacity: normalizeCapacityOption(c.capacity) || "",
+          purity: c.purity || "",
+          isNew: false
+        });
+      }
+    });
+    renderAllTxChipLists();
+    return;
+  }
+
+  const cylBtn = e.target.closest("[data-toggle-refill-cyl]");
+  if (!cylBtn) return;
+  const cylNum = cylBtn.getAttribute("data-toggle-refill-cyl") || "";
+  const existingIdx = purchaseItemList.findIndex(i => i.cylinder_number.toLowerCase() === cylNum.toLowerCase());
+  if (existingIdx !== -1) {
+    purchaseItemList.splice(existingIdx, 1);
+    renderAllTxChipLists();
+    return;
+  }
+  const found = allCylinders.find(c => c.cylinder_number.toLowerCase() === cylNum.toLowerCase());
+  if (found) {
+    const supplierInput = document.getElementById("purchaseSupplier");
+    if (supplierInput && !supplierInput.value.trim() && String(found.client_or_station || "").trim()) {
+      supplierInput.value = String(found.client_or_station || "").trim();
+    }
+    addCylinderToTxList(found.cylinder_number, "purchase");
+    validatePurchaseSubmitState();
+  }
+});
 document.getElementById("purchaseDirectClient").addEventListener("input", validatePurchaseSubmitState);
 document.getElementById("purchaseDirectClient").addEventListener("change", validatePurchaseSubmitState);
 document.getElementById("purchaseLpgQty")?.addEventListener("input", validatePurchaseSubmitState);
@@ -2881,6 +3189,71 @@ refreshData();
           </table>
 
           ${(() => {
+            const isLpgSale = (s) => {
+              const id = String(s.tx_id || "").toUpperCase();
+              const outStr = String(s.tabung_keluar_isian || "").toLowerCase();
+              const inStr = String(s.tabung_masuk_kosongan || "").toLowerCase();
+              return id.startsWith("SL-LPG-") || outStr.includes("lpg") || inStr.includes("lpg");
+            };
+            const isLpgPurchase = (p) => {
+              const id = String(p.tx_id || "").toUpperCase();
+              const gasStr = String(p.jenis_gas || "").toLowerCase();
+              const listStr = String(p.daftar_tabung || "").toLowerCase();
+              return id.startsWith("PB-LPG-") || gasStr.includes("lpg") || listStr.includes("lpg");
+            };
+
+            const lpgSales = sales.filter(isLpgSale);
+            const lpgPurchases = purchases.filter(isLpgPurchase);
+
+            const lpgKirimQty = lpgSales.reduce((sum, s) => sum + (Number(s.qty_keluar) || 0), 0);
+            const lpgTarikQty = lpgSales.reduce((sum, s) => sum + (Number(s.qty_masuk) || 0), 0);
+
+            const lpgRefillTukarQty = lpgPurchases
+              .filter(p => String(p.jenis_transaksi || "").toLowerCase().includes("tukar refill"))
+              .reduce((sum, p) => sum + (Number(p.qty_tabung) || 0), 0);
+            const lpgRefillKirimQty = lpgPurchases
+              .filter(p => String(p.jenis_transaksi || "").toLowerCase() === "kirim refill")
+              .reduce((sum, p) => sum + (Number(p.qty_tabung) || 0), 0);
+            const lpgRefillTerimaQty = lpgPurchases
+              .filter(p => String(p.jenis_transaksi || "").toLowerCase().includes("terima refill"))
+              .reduce((sum, p) => sum + (Number(p.qty_tabung) || 0), 0);
+            const lpgBeliBaruQty = lpgPurchases
+              .filter(p => String(p.jenis_transaksi || "").toLowerCase().includes("beli tabung baru"))
+              .reduce((sum, p) => sum + (Number(p.qty_tabung) || 0), 0);
+            const lpgTotalRefillQty = lpgRefillTukarQty + lpgRefillKirimQty + lpgRefillTerimaQty;
+
+            return `
+              <h4 style="margin-top:12px;margin-bottom:4px;">${sectionPrefix === "II" ? "2C-1" : "C-1"}. Rekap Pengiriman &amp; Refill LPG 50 kg (${fmtDate(startStr)} s/d ${fmtDate(endStr)})</h4>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Kategori Mutasi LPG 50 kg</th>
+                    <th class="right" style="width:90px;">Jumlah Transaksi</th>
+                    <th class="right" style="width:110px;">Total Tabung</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Pengiriman Isian ke Relasi</strong></td>
+                    <td class="right">${lpgSales.length}</td>
+                    <td class="right"><strong>${lpgKirimQty}</strong></td>
+                  </tr>
+                  <tr>
+                    <td>Penarikan Kosongan dari Relasi</td>
+                    <td class="right">${lpgSales.filter(s => (Number(s.qty_masuk) || 0) > 0).length}</td>
+                    <td class="right">${lpgTarikQty}</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Total Refill</strong></td>
+                    <td class="right">${lpgPurchases.filter(p => String(p.jenis_transaksi || "").toLowerCase().includes("refill")).length}</td>
+                    <td class="right"><strong>${lpgTotalRefillQty}</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            `;
+          })()}
+
+          ${(() => {
             const relasiMap = {};
             const addRelasiEntry = (relasiName, gasLabel, qty, noteDetail) => {
               const rName = String(relasiName || "").trim() || "Tanpa Nama Relasi";
@@ -3710,3 +4083,80 @@ refreshData();
     window.open(waUrl, "_blank", "noopener,noreferrer");
   });
 })();
+
+
+const onSalesClientChanged = () => {
+  populateTransactionDatalists();
+  if (typeof validateSalesSubmitState === "function") validateSalesSubmitState();
+};
+document.getElementById("salesClient")?.addEventListener("input", onSalesClientChanged);
+document.getElementById("salesClient")?.addEventListener("change", onSalesClientChanged);
+
+document.getElementById("salesClientQuickPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pick-sales-client]");
+  if (!btn) return;
+  const clientName = btn.getAttribute("data-pick-sales-client") || "";
+  const clientInput = document.getElementById("salesClient");
+  if (clientInput) {
+    clientInput.value = clientName;
+    onSalesClientChanged();
+  }
+});
+
+document.getElementById("salesClientPoolBox")?.addEventListener("click", (e) => {
+  const clearBtn = e.target.closest("[data-clear-sales-client]");
+  if (clearBtn) {
+    const clientInput = document.getElementById("salesClient");
+    if (clientInput) {
+      clientInput.value = "";
+      onSalesClientChanged();
+    }
+    return;
+  }
+
+  const selectAllBtn = e.target.closest("[data-select-all-sales-in]");
+  if (selectAllBtn) {
+    const clientFilter = (document.getElementById("salesClient")?.value || "").trim().toLowerCase();
+    const inClientCylinders = allCylinders.filter(
+      c => c.location === "Di Relasi" || c.location === "Di Pelanggan"
+    );
+    const targets = clientFilter
+      ? inClientCylinders.filter(c => String(c.client_or_station || "").toLowerCase().includes(clientFilter))
+      : inClientCylinders;
+    targets.forEach(c => {
+      const alreadyIn = salesInList.some(i => i.cylinder_number.toLowerCase() === c.cylinder_number.toLowerCase());
+      const alreadyOut = salesOutList.some(i => i.cylinder_number.toLowerCase() === c.cylinder_number.toLowerCase());
+      if (!alreadyIn && !alreadyOut) {
+        salesInList.push({
+          cylinder_number: c.cylinder_number,
+          ownership: normalizeOwnership(c.ownership),
+          gas_type: c.gas_type,
+          capacity: normalizeCapacityOption(c.capacity) || "",
+          purity: c.purity || "",
+          isNew: false
+        });
+      }
+    });
+    renderAllTxChipLists();
+    return;
+  }
+
+  const cylBtn = e.target.closest("[data-toggle-sales-in-cyl]");
+  if (!cylBtn) return;
+  const cylNum = cylBtn.getAttribute("data-toggle-sales-in-cyl") || "";
+  const existingIdx = salesInList.findIndex(i => i.cylinder_number.toLowerCase() === cylNum.toLowerCase());
+  if (existingIdx !== -1) {
+    salesInList.splice(existingIdx, 1);
+    renderAllTxChipLists();
+    return;
+  }
+  const found = allCylinders.find(c => c.cylinder_number.toLowerCase() === cylNum.toLowerCase());
+  if (found) {
+    const clientInput = document.getElementById("salesClient");
+    if (clientInput && !clientInput.value.trim() && String(found.client_or_station || "").trim()) {
+      clientInput.value = String(found.client_or_station || "").trim();
+    }
+    addCylinderToTxList(found.cylinder_number, "salesIn");
+    if (typeof validateSalesSubmitState === "function") validateSalesSubmitState();
+  }
+});

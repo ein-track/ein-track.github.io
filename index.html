@@ -572,6 +572,7 @@
           <label for="salesClient">Nama Relasi / Pelanggan *</label>
           <input type="text" id="salesClient" list="clientDatalist" required placeholder="cth. PT OJI" />
           <datalist id="clientDatalist"></datalist>
+          <div id="salesClientQuickPills" class="flex flex-wrap gap-1.5 mt-1.5" style="display:none;"></div>
         </div>
         <div class="form-group full" id="salesJualPutusRow">
           <label class="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-50 cursor-pointer select-none transition-colors">
@@ -610,6 +611,7 @@
             </div>
             <span class="tx-qty-pill">Qty Masuk: <strong id="salesInQty">0</strong></span>
           </div>
+          <div id="salesClientPoolBox" class="mb-2.5 rounded-xl border border-emerald-200/85 bg-emerald-50/45 p-2.5" style="display:none;"></div>
           <div class="tx-input-row">
             <input type="text" id="salesInInput" list="salesInDatalist" placeholder="Pilih atau ketik No. Tabung Kosongan Masuk" />
             <datalist id="salesInDatalist"></datalist>
@@ -736,6 +738,7 @@
           <label for="purchaseSupplier">Nama Stasiun Pengisian / Supplier *</label>
           <input type="text" id="purchaseSupplier" list="stationDatalist" required placeholder="cth. SPBE / Pengisian Samator" />
           <datalist id="stationDatalist"></datalist>
+          <div id="purchaseStationQuickPills" class="flex flex-wrap gap-1.5 mt-1.5" style="display:none;"></div>
         </div>
         <div class="form-group full" id="purchaseDirectClientGroup" style="display:none;">
           <label for="purchaseDirectClient">Nama Relasi Tujuan (Kirim Langsung dari Refill) *</label>
@@ -771,6 +774,7 @@
           </div>
           <span class="tx-qty-pill">Total Qty: <strong id="purchaseQty">0</strong></span>
         </div>
+        <div id="purchaseStationPoolBox" class="mb-2.5 rounded-xl border border-amber-200/85 bg-amber-50/45 p-2.5" style="display:none;"></div>
         <div class="tx-input-row">
           <input type="text" id="purchaseItemInput" list="purchaseDatalist" placeholder="Pilih atau ketik No. Tabung (cth. TBG-N2-012)" />
           <datalist id="purchaseDatalist"></datalist>
