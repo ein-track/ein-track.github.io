@@ -408,7 +408,7 @@ async function postToSheet(payload) {
   return await res.json();
 }
 
-const DATA_CACHE_KEY = "ein_cyl_tracker_cache_v1";
+const DATA_CACHE_KEY = "ein_cyl_tracker_cache_v1_" + location.pathname;
 
 function hydrateDataFromCache() {
   try {
